@@ -541,3 +541,116 @@
   padding: 4px 10px;
   font-size: 13px;
 }
+
+/* Countdown on its own: the call-out fills the body, the entry count sits under it. */
+.ov-solo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/*
+ * Draw reel: a strip of entrant names slides up behind a three-row window and
+ * eases to a stop with the winner in the highlighted middle row. Rows are
+ * 64px (ROW_PX in DrawOverlay.tsx).
+ */
+.ov-slot {
+  position: relative;
+  width: 100%;
+  height: 192px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgb(13 6 34 / 0.55);
+  box-shadow: inset 0 0 0 1px var(--color-surface-2);
+}
+
+.ov-slot__window {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background: var(--color-accent-900);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.ov-slot__strip {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  will-change: transform;
+}
+
+.ov-slot__row {
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+/* Fade the rows above and below the window, like a real reel. */
+.ov-slot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgb(24 13 56) 0%, rgb(24 13 56 / 0) 34%, rgb(24 13 56 / 0) 66%, rgb(24 13 56) 100%);
+}
+
+/* Motion blur while it spins fast, clearing as it slows down. */
+.ov-slot.is-sliding .ov-slot__strip {
+  animation: ov-reel-blur 6s ease-out forwards;
+}
+
+.ov-slot.is-landed .ov-slot__window {
+  animation: ov-land 0.7s ease-out;
+  box-shadow:
+    inset 0 0 0 2px var(--color-accent),
+    0 0 36px rgb(255 198 26 / 0.5);
+}
+
+.ov-slot__row.is-winner {
+  color: var(--color-accent);
+}
+
+@keyframes ov-reel-blur {
+  0% {
+    filter: blur(3px);
+  }
+  70% {
+    filter: blur(0.6px);
+  }
+  100% {
+    filter: blur(0);
+  }
+}
+
+@keyframes ov-land {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-slot__strip,
+  .ov-slot__window {
+    animation: none;
+  }
+}

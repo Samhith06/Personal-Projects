@@ -328,8 +328,13 @@ export async function drawExpiredGiveaways(now = new Date()) {
   return drawn;
 }
 
-/** How long a finished draw holds the permanent overlay: long enough for the reel and the 30 s winner card. */
-const LIVE_DRAWN_MS = 45_000;
+/**
+ * A fresh draw keeps the permanent overlay this long even if the next giveaway
+ * has already opened (a repeating one opens at once), so the reel and the
+ * winner are never cut off. After that the winner stays up only until a new
+ * giveaway opens.
+ */
+const LIVE_DRAWN_MS = 60_000;
 /** A closed giveaway waiting for its draw stays on the overlay this long, so a forgotten one can't sit there forever. */
 const LIVE_CLOSED_MS = 15 * 60_000;
 
@@ -347,12 +352,19 @@ export async function currentLiveGiveaway(now = new Date()) {
     );
   const time = (d: Date | null) => d?.getTime() ?? Infinity;
   // A fresh draw goes first so its winner isn't cut off by the next giveaway opening.
-  return (
+  const current =
     rows.filter((g) => g.status === 'drawn').sort((a, b) => time(b.drawnAt) - time(a.drawnAt))[0] ??
     rows.filter((g) => g.status === 'open').sort((a, b) => time(a.closesAt) - time(b.closesAt))[0] ??
-    rows.filter((g) => g.status === 'closed').sort((a, b) => time(b.closesAt) - time(a.closesAt))[0] ??
-    null
-  );
+    rows.filter((g) => g.status === 'closed').sort((a, b) => time(b.closesAt) - time(a.closesAt))[0];
+  if (current) return current;
+  // Nothing running: the last winner stays on screen until the streamer starts a new giveaway.
+  const [last] = await db
+    .select()
+    .from(giveaways)
+    .where(and(eq(giveaways.status, 'drawn'), isNotNull(giveaways.drawnAt)))
+    .orderBy(desc(giveaways.drawnAt))
+    .limit(1);
+  return last ?? null;
 }
 
 /** The entry list a draw used, for public verification. */
