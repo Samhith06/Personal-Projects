@@ -73,7 +73,7 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
         </section>
       ) : null}
 
-      {linkedRaffle || g.repeat || nextRound ? (
+      {linkedRaffle || g.rounds > 1 || nextRound ? (
         <section className="card row" style={{ justifyContent: 'space-between' }}>
           <span className="meta" style={{ flex: '1 1 300px' }}>
             {linkedRaffle ? (
@@ -82,19 +82,19 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
                 <Link href={`/admin/raffles/${linkedRaffle.id}`}>{linkedRaffle.name}</Link> automatically when drawn.{' '}
               </>
             ) : null}
-            {g.repeat ? 'Repeats: the next round opens as soon as this one is drawn.' : null}
+            {g.rounds > 1 ? `Round ${g.round} of ${g.rounds}. ${g.round < g.rounds ? 'The next round opens as soon as this one is drawn.' : 'This is the last round.'}` : null}
             {nextRound ? (
               <>
                 {' '}
-                Next round: <Link href={`/admin/giveaways/${nextRound.id}`}>{nextRound.status}</Link>
+                Next: <Link href={`/admin/giveaways/${nextRound.id}`}>round {nextRound.round} ({nextRound.status})</Link>
               </>
             ) : null}
           </span>
-          {g.repeat && g.status !== 'drawn' ? (
+          {g.round < g.rounds && g.status !== 'drawn' ? (
             <form action={stopGiveawayRepeat}>
               <input type="hidden" name="id" value={g.id} />
               <button className="btn btn--secondary" type="submit">
-                Stop repeating
+                Stop remaining rounds
               </button>
             </form>
           ) : null}
@@ -104,7 +104,7 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
       <section className="card stack" style={{ gap: 8 }}>
         <strong>OBS browser source</strong>
         <CopyLink value={siteUrl(`/overlay/live/${overlayToken}`)} />
-        <span className="meta">The same link for every giveaway: add it to OBS once at 1920×1080. Keep this link private.</span>
+        <span className="meta">The same link for every giveaway: add it to OBS once as a 900×200 browser source. Keep this link private.</span>
         {g.seedHash ? (
           <>
             <span className="meta">Seed fingerprint</span>

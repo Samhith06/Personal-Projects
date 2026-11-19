@@ -505,9 +505,14 @@ export const giveaways = pgTable('giveaways', {
   /** When set, each winner gets `raffleTicketCount` tickets in this raffle the moment it's drawn. */
   raffleId: uuid('raffle_id').references((): AnyPgColumn => raffles.id, { onDelete: 'set null' }),
   raffleTicketCount: integer('raffle_ticket_count').notNull().default(1),
-  /** With a timer: when drawn, the next round opens straight away (until staff stop it). */
-  repeat: boolean('repeat').notNull().default(false),
-  /** The round this one was repeated from. */
+  /**
+   * How many times the giveaway runs in a row (1 = once). With a timer, each
+   * round opens the next one as soon as it's drawn, until `round` reaches `rounds`.
+   */
+  rounds: integer('rounds').notNull().default(1),
+  /** Which round this is, from 1. */
+  round: integer('round').notNull().default(1),
+  /** The round this one followed on from. */
   repeatOf: uuid('repeat_of'),
   seedHash: text('seed_hash'),
   seed: text('seed'),

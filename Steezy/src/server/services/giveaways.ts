@@ -14,7 +14,6 @@ import { giveawayEntries, giveaways, giveawayWinners, users } from '@/server/db/
 import { drawWinners, hashSeed, newSeed } from '@/lib/fair';
 import { discordAccountCreatedAt } from '@/lib/discord';
 import { watchTotals } from '@/server/kick/watchtime';
-import { lastSession, openSession } from '@/server/kick/sessions';
 import { audit } from './audit';
 import { getRaffle, grantTickets } from './raffles';
 import { personFields, publicName } from './people';
@@ -230,7 +229,7 @@ export async function drawGiveaway(id: string, actorId: string | null) {
   if (!claimed) return 'not_closed' as const;
   await audit(actorId, 'giveaway.draw', 'giveaway', id, null, { winners, seed: g.seed, entries: entries.length });
   if (g.raffleId) await payRaffleTickets(g, winners);
-  if (g.repeat) await repeatGiveaway(g).catch((error) => console.error(`[giveaways] next round of ${g.id} failed to open`, error));
+  if (g.round < g.rounds) await openNextRound(g).catch((error) => console.error(`[giveaways] next round of ${g.id} failed to open`, error));
   return 'ok' as const;
 }
 
@@ -264,19 +263,17 @@ async function payRaffleTickets(g: Giveaway, winners: string[]) {
 }
 
 /**
- * Repeating giveaways (e.g. one Christmas ticket every 30 minutes): when a round
- * is drawn the next opens at once. The chain stops when staff untick "repeat",
- * when the linked raffle is no longer taking tickets, or when the stream ends
- * (only if the site is tracking live status).
+ * Giveaways with several rounds (e.g. 30 minutes × 3): when a round is drawn the
+ * next opens at once with a fresh timer, so it runs every `timerMinutes` until
+ * `rounds` is reached. Staff can stop the remaining rounds; a ticket giveaway
+ * also stops once its raffle is no longer taking tickets.
  */
-async function repeatGiveaway(g: Giveaway) {
+async function openNextRound(g: Giveaway) {
   if (!g.timerMinutes) return;
   if (g.raffleId) {
     const raffle = await getRaffle(g.raffleId);
     if (!raffle || raffle.status === 'closed' || raffle.status === 'drawn') return;
   }
-  const [everTracked, live] = await Promise.all([lastSession(), openSession()]);
-  if (everTracked && !live) return;
   const [next] = await db
     .insert(giveaways)
     .values({
@@ -288,7 +285,8 @@ async function repeatGiveaway(g: Giveaway) {
       timerMinutes: g.timerMinutes,
       raffleId: g.raffleId,
       raffleTicketCount: g.raffleTicketCount,
-      repeat: true,
+      rounds: g.rounds,
+      round: g.round + 1,
       repeatOf: g.id,
       overlayToken: randomBytes(18).toString('base64url'),
     })
@@ -296,16 +294,22 @@ async function repeatGiveaway(g: Giveaway) {
   await openGiveaway(next.id, null);
 }
 
-/** The round a repeating giveaway opened after it, if any. */
+/** The round that opened after this one, if any. */
 export async function nextRoundOf(id: string) {
-  const [row] = await db.select({ id: giveaways.id, status: giveaways.status }).from(giveaways).where(eq(giveaways.repeatOf, id)).limit(1);
+  const [row] = await db
+    .select({ id: giveaways.id, status: giveaways.status, round: giveaways.round })
+    .from(giveaways)
+    .where(eq(giveaways.repeatOf, id))
+    .limit(1);
   return row ?? null;
 }
 
-/** Stop a repeating chain: the current round still finishes, no new one opens. */
+/** Stop the remaining rounds: the current round still finishes, no new one opens. */
 export async function stopRepeating(id: string, actorId: string | null) {
-  await db.update(giveaways).set({ repeat: false }).where(eq(giveaways.id, id));
-  await audit(actorId, 'giveaway.stop_repeat', 'giveaway', id, null, null);
+  const g = await getGiveaway(id);
+  if (!g) return;
+  await db.update(giveaways).set({ rounds: g.round }).where(eq(giveaways.id, id));
+  await audit(actorId, 'giveaway.stop_rounds', 'giveaway', id, { rounds: g.rounds }, { rounds: g.round });
 }
 
 /**

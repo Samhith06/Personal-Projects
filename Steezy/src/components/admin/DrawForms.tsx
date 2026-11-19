@@ -75,7 +75,7 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
   );
 }
 
-const TIMER_MINUTES = [2, 3, 5, 7, 10, 15, 30];
+const TIMER_MINUTES = [2, 3, 5, 7, 10, 15, 20, 30, 45, 60];
 
 export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; raffles?: { id: string; name: string; status: string }[] }) {
   const e = (giveaway?.eligibility ?? { kickLinked: true, minDiscordAgeDays: 7 }) as Eligibility;
@@ -127,6 +127,10 @@ export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; 
             </select>
           </div>
           <div className="field">
+            <label htmlFor="g-rounds">How many times it runs</label>
+            <input id="g-rounds" name="rounds" type="number" min="1" max="48" className="input" defaultValue={giveaway?.rounds ?? 1} />
+          </div>
+          <div className="field">
             <label htmlFor="g-age">Min Discord account age (days)</label>
             <input id="g-age" name="minDiscordAgeDays" type="number" min="0" className="input" defaultValue={e.minDiscordAgeDays ?? 0} />
           </div>
@@ -143,10 +147,10 @@ export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; 
           <input type="checkbox" name="roobetApproved" defaultChecked={e.roobetApproved ?? false} />
           Needs an approved Roobet username
         </label>
-        <label className="check">
-          <input type="checkbox" name="repeat" defaultChecked={giveaway?.repeat ?? false} />
-          Repeat: when the timer draws a winner, open the next round straight away (stops when the stream ends, the raffle closes, or you press Stop)
-        </label>
+        <p className="meta" style={{ margin: 0 }}>
+          With a timer and more than 1 run, the next round opens by itself as soon as a winner is drawn: 30 minutes × 3 runs a giveaway every 30 minutes,
+          three times. You can stop the remaining rounds from the giveaway&apos;s page.
+        </p>
         <div>
           <button className="btn btn--primary" type="submit">
             {giveaway ? 'Save changes' : 'Create giveaway'}

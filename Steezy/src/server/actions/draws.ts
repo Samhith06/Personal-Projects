@@ -131,7 +131,7 @@ const giveawayForm = z.object({
   prize: z.string().trim().max(120),
   raffleId: z.string().uuid().nullable(),
   raffleTicketCount: z.coerce.number().int().min(1, 'At least 1 ticket').max(100),
-  repeat: z.boolean(),
+  rounds: z.coerce.number().int().min(1, 'At least 1 round').max(48, 'At most 48 rounds'),
   entryKeyword: z
     .string()
     .trim()
@@ -154,7 +154,7 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
     prize: str(fd, 'prize'),
     raffleId: str(fd, 'raffleId') || null,
     raffleTicketCount: str(fd, 'raffleTicketCount') || '1',
-    repeat: fd.get('repeat') === 'on',
+    rounds: str(fd, 'rounds') || '1',
     entryKeyword: str(fd, 'entryKeyword'),
     winnersCount: str(fd, 'winnersCount') || '1',
     timerMinutes: str(fd, 'timerMinutes') || null,
@@ -167,7 +167,7 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
   const v = parsed.data;
   const raffle = v.raffleId ? await getRaffle(v.raffleId) : null;
   if (v.raffleId && (!raffle || raffle.status === 'drawn')) back(path, { error: 'That raffle has already been drawn.' });
-  if (v.repeat && !v.timerMinutes) back(path, { error: 'A repeating giveaway needs a timer.' });
+  if (v.rounds > 1 && !v.timerMinutes) back(path, { error: 'Several rounds need an auto-draw timer: each round lasts that long.' });
   const prize = v.prize || (raffle ? `${v.raffleTicketCount} ${raffle.name} ticket${v.raffleTicketCount === 1 ? '' : 's'}` : '');
   if (!prize) back(path, { error: 'Describe the prize' });
   const values = {
@@ -175,7 +175,7 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
     prize,
     raffleId: raffle?.id ?? null,
     raffleTicketCount: v.raffleTicketCount,
-    repeat: v.repeat,
+    rounds: v.rounds,
     entryKeyword: v.entryKeyword,
     winnersCount: v.winnersCount,
     // The close time is set from the timer when the giveaway opens.
@@ -212,12 +212,12 @@ export async function giveawayStep(fd: FormData): Promise<void> {
   back(path, { ok: { open: 'Open — entries are being accepted.', close: 'Closed — entries frozen.', draw: 'Drawn — winner on the overlay now.' }[step] ?? 'Done.' });
 }
 
-/** Stop a repeating giveaway after the round that's running. */
+/** Stop the remaining rounds after the one that's running. */
 export async function stopGiveawayRepeat(fd: FormData): Promise<void> {
   const staff = await requireRole('mod');
   const id = str(fd, 'id');
   await stopRepeating(id, staff.id);
-  back(`/admin/giveaways/${id}`, { ok: 'Repeat stopped. This round still finishes; no new one opens.' });
+  back(`/admin/giveaways/${id}`, { ok: 'Remaining rounds cancelled. This round still finishes; no new one opens.' });
 }
 
 /* ------------------------------------------------------------ Raffle tickets */

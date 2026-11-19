@@ -6,7 +6,7 @@ import { formatUsd, ordinal, prizeName } from '@/lib/format';
 import { currentLiveGiveaway, entrantNames, entryCount, getGiveawayByToken, getGiveawayWinners, type Giveaway } from './giveaways';
 import { getRaffleByToken, getRaffleWinners, getTickets, newOverlayToken } from './raffles';
 
-/** Names the overlay's scrolling join list can show. */
+/** Entrant names sent for the draw reel. */
 const MAX_NAMES = 200;
 
 export type OverlayState = {
@@ -19,8 +19,10 @@ export type OverlayState = {
   entries: number;
   entriesLabel: string;
   players: number;
-  /** Everyone who joined (newest first), for the scrolling list. */
+  /** Recent entrants, newest first (kept for older overlay pages; the banner doesn't list them). */
   recent: string[];
+  /** "Round 2 of 3" for giveaways that run several times, else null. */
+  round: string | null;
   reel: string[];
   winners: { name: string; prize: string }[];
   drawnAt: string | null;
@@ -38,6 +40,7 @@ const IDLE: OverlayState = {
   entriesLabel: 'Entries',
   players: 0,
   recent: [],
+  round: null,
   reel: [],
   winners: [],
   drawnAt: null,
@@ -71,6 +74,7 @@ async function giveawayState(g: Giveaway): Promise<OverlayState> {
     entriesLabel: 'Entries',
     players: count,
     recent: names,
+    round: g.rounds > 1 ? `Round ${g.round} of ${g.rounds}` : null,
     reel: names,
     winners: winners.map((w) => ({ name: w.name, prize: g.winnersCount > 1 ? `${ordinal(w.position)} winner` : g.prize })),
     drawnAt: g.drawnAt?.toISOString() ?? null,
@@ -102,6 +106,7 @@ export async function overlayState(kind: string, token: string): Promise<Overlay
       entriesLabel: 'Tickets',
       players: tickets.length,
       recent: tickets.slice(0, MAX_NAMES).map((t) => `${t.name} · ${t.tickets}`),
+      round: null,
       reel: tickets.map((t) => t.name),
       winners: winners.map((w) => ({ name: w.name, prize: `${ordinal(w.position)} · ${prizeName(w.prize, w.prizeLabel)}` })),
       drawnAt: r.drawnAt?.toISOString() ?? null,

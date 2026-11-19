@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { OverlayState } from '@/server/services/overlay';
 
 const POLL_MS = 2000;
-/** A draw younger than this plays the reel when the overlay sees it; older ones go straight to the winner card. */
+/** A draw younger than this plays the reel when the overlay sees it; older ones go straight to the winner. */
 const ANIMATE_WITHIN_MS = 90_000;
 /** How long the reel slides before it lands on the winner. */
 const REEL_MS = 6000;
-/** Pause on the landed reel before the winner card. */
+/** Pause on the landed reel before the winner banner. */
 const LANDED_MS = 1400;
 /** Height of one reel row, in px (matches .ov-slot__row). */
-const ROW_PX = 64;
+const ROW_PX = 52;
 /** Names that slide past before the winner. */
 const ROWS_BEFORE = 34;
 
@@ -29,8 +29,8 @@ function useCountdown(iso: string | null) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
-/** Winner name size that keeps long names inside the fixed frame. */
-const winnerSize = (name: string) => (name.length <= 9 ? 68 : name.length <= 14 ? 54 : name.length <= 20 ? 42 : 32);
+/** Winner name size that keeps long names on one line of the banner. */
+const winnerSize = (name: string) => (name.length <= 10 ? 72 : name.length <= 15 ? 58 : name.length <= 20 ? 46 : 36);
 
 /**
  * The reel's strip: random entrants sliding past, the winner at `target`, and
@@ -57,16 +57,16 @@ function buildStrip(pool: string[], winner: string) {
 type Reel = { strip: string[]; target: number; sliding: boolean; landed: boolean };
 
 /**
- * The 1920×1080 OBS browser source for a giveaway or raffle. Every state sits
- * in the same fixed 640×300 frame, so the source never grows, shrinks or shifts.
- * It's a short, wide rectangle so it doesn't cover the stream's chat.
- *   open   → countdown, the chat keyword and the entry count
- *   closed → "entries closed"
+ * The OBS browser source for a giveaway or raffle: a 900×200 banner (the same
+ * shape as the stream's other banners), scaled to fit in OBS. Every state fills
+ * the same banner, so the source never changes size.
+ *   open   → title and the chat keyword · countdown · entry count
+ *   closed → "entries closed, drawing…"
  *   drawn  → a slot-machine reel slides through the entrants and lands on the
- *            winner, then the winner card, which stays up until the next giveaway opens
+ *            winner, then the winner banner, which stays up until the next giveaway opens
  * The permanent link (kind `live`) follows whichever giveaway is running, keeps
  * the last winner up in between, and is `idle` (draws nothing) before the first draw.
- * `?preview=1` paints a dark stand-in for the stream so the layout is visible in a browser.
+ * `?preview=1` paints a dark stand-in behind it so the layout is visible in a browser.
  */
 export function DrawOverlay({ kind, token, initial, preview }: { kind: string; token: string; initial: OverlayState; preview: boolean }) {
   const [state, setState] = useState(initial);
@@ -136,80 +136,67 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
   }, [state.status]);
 
   const drawing = reel !== null;
+  const label = state.kind === 'raffle' ? 'Raffle' : 'Giveaway';
+  const eyebrowRound = state.round ? ` · ${state.round}` : '';
 
   return (
-    <div className={`ov ov--draw${preview ? ' ov--preview' : ''}`}>
-      {preview ? <div className="ov__stand-in">Stream gameplay · transparent in OBS</div> : null}
-
+    <div className={`ov ov--draw ov--banner${preview ? ' ov--preview' : ''}`}>
       {state.status === 'open' && !drawing ? (
-        <section className="ov-panel ov-frame">
-          <header className="ov-panel__head">
+        <section className="ov-bn ov-bn--open" key="open">
+          <div className="ov-bn__info">
             <span className="ov-eyebrow">
               <span className="ov-dot" />
-              {state.kind === 'raffle' ? 'Raffle open' : 'Giveaway live'}
+              {label} live{eyebrowRound}
             </span>
-            <h1>{state.title}</h1>
-          </header>
-          <div className="ov-panel__body ov-solo">
-            <div className="ov-call">
-              {countdown ? (
+            <h1 className="ov-bn__title">{state.title}</h1>
+            <span className="ov-bn__how">
+              {state.keyword ? (
                 <>
-                  <span className="ov-call__label" suppressHydrationWarning>
-                    {state.kind === 'raffle' ? 'Raffle closes in' : countdown === '00:00' ? 'Drawing now…' : 'Giveaway draws in'}
-                  </span>
-                  {/* The server's second and the browser's can differ by one; the next tick settles it. */}
-                  <b className="ov-call__clock" suppressHydrationWarning>
-                    {countdown}
-                  </b>
+                  Type <b>{state.keyword}</b> in the Kick chat to enter
                 </>
+              ) : state.kind === 'raffle' ? (
+                '1 ticket per $1k wagered · code STZY'
               ) : (
-                <span className="ov-call__label">{state.kind === 'raffle' ? 'Raffle open' : 'Draw coming up soon'}</span>
+                'Enter on SteezySpins.com'
               )}
-              <span className="ov-call__how">
-                {state.keyword ? (
-                  <>
-                    Type <b>{state.keyword}</b> in the Kick chat to enter
-                  </>
-                ) : state.kind === 'raffle' ? (
-                  '1 ticket per $1k wagered · code STZY'
-                ) : (
-                  'Enter on SteezySpins.com'
-                )}
-              </span>
-            </div>
-            <div className="ov-count ov-count--row">
-              <span>{state.entriesLabel}</span>
-              <b>{state.entries.toLocaleString('en-US')}</b>
-            </div>
-            {state.kind === 'raffle' && state.prizes.length > 1 ? <div className="ov-prizes">{state.prizes.join(' · ')}</div> : null}
+            </span>
+          </div>
+          <div className="ov-bn__clock">
+            <span suppressHydrationWarning>{countdown === '00:00' ? 'Drawing now' : state.kind === 'raffle' ? 'Closes in' : 'Draws in'}</span>
+            {/* The server's second and the browser's can differ by one; the next tick settles it. */}
+            <b suppressHydrationWarning>{countdown ?? '--:--'}</b>
+          </div>
+          <div className="ov-bn__count">
+            <span>{state.entriesLabel}</span>
+            <b>{state.entries.toLocaleString('en-US')}</b>
           </div>
         </section>
       ) : null}
 
-      {state.status === 'closed' ? (
-        <section className="ov-panel ov-frame">
-          <header className="ov-panel__head">
-            <span className="ov-eyebrow">Entries closed</span>
-            <h1>{state.title}</h1>
-          </header>
-          <div className="ov-panel__body ov-solo">
-            <div className="ov-call">
-              <span className="ov-call__label">Entries closed</span>
-              <b className="ov-call__clock ov-call__clock--text">Drawing in a moment…</b>
-            </div>
-            <div className="ov-count ov-count--row">
-              <span>{state.entriesLabel}</span>
-              <b>{state.entries.toLocaleString('en-US')}</b>
-            </div>
+      {state.status === 'closed' && !drawing ? (
+        <section className="ov-bn ov-bn--open" key="closed">
+          <div className="ov-bn__info">
+            <span className="ov-eyebrow">Entries closed{eyebrowRound}</span>
+            <h1 className="ov-bn__title">{state.title}</h1>
+            <span className="ov-bn__how">Drawing the winner in a moment…</span>
+          </div>
+          <div className="ov-bn__count">
+            <span>{state.entriesLabel}</span>
+            <b>{state.entries.toLocaleString('en-US')}</b>
           </div>
         </section>
       ) : null}
 
       {reel ? (
-        <section className="ov-center ov-frame ov-reel" aria-live="polite">
-          <span className="ov-eyebrow">
-            {reel.landed ? 'We have a winner' : `Drawing · ${state.players.toLocaleString('en-US')} ${state.kind === 'raffle' ? 'players' : 'entries'}`}
-          </span>
+        <section className="ov-bn ov-bn--reel" key="reel" aria-live="polite">
+          <div className="ov-bn__info">
+            <span className="ov-eyebrow">{reel.landed ? 'We have a winner' : 'Drawing…'}</span>
+            <h1 className="ov-bn__title ov-bn__title--sm">{state.title}</h1>
+            <span className="ov-bn__how">
+              {state.players.toLocaleString('en-US')} {state.kind === 'raffle' ? 'players' : 'entries'}
+              {eyebrowRound}
+            </span>
+          </div>
           <div className={`ov-slot${reel.landed ? ' is-landed' : reel.sliding ? ' is-sliding' : ''}`}>
             <div className="ov-slot__window" aria-hidden="true" />
             <ul
@@ -231,37 +218,34 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
       ) : null}
 
       {state.status === 'drawn' && revealed && !drawing ? (
-        <section className="ov-center ov-frame ov-winner" aria-live="polite">
-          <span className="ov-eyebrow">{state.winners.length > 1 ? 'Winners' : 'Winner'}</span>
+        <section className="ov-bn ov-bn--winner" key="winner" aria-live="polite">
+          <span className="ov-eyebrow">
+            {state.winners.length > 1 ? 'Winners' : 'Winner'}
+            {eyebrowRound}
+          </span>
           {state.winners.length ? (
             <>
-              <div className="ov-winner__name" style={{ fontSize: winnerSize(state.winners[0].name) }}>
+              <div className="ov-bn__winner" style={{ fontSize: winnerSize(state.winners[0].name) }}>
                 {state.winners[0].name}
               </div>
-              <div className="ov-winner__prize">{state.winners[0].prize}</div>
-              {state.winners.length > 1 ? (
-                <div className="ov-winner__more">
-                  {state.winners.slice(1).map((w) => (
-                    <span key={w.name + w.prize}>
-                      {w.prize} · <b>{w.name}</b>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ov-winner__fair">Provably fair · verify on SteezySpins /fair</div>
+              <div className="ov-bn__prize">
+                {state.winners[0].prize}
+                {state.winners.length > 1
+                  ? state.winners.slice(1).map((w) => (
+                      <span key={w.name + w.prize}>
+                        {' '}
+                        · {w.prize}: <b>{w.name}</b>
+                      </span>
+                    ))
+                  : null}
+                <span className="ov-bn__fair"> · provably fair</span>
+              </div>
             </>
           ) : (
-            <div className="ov-winner__prize">No entries</div>
+            <div className="ov-bn__prize">No entries this time</div>
           )}
         </section>
       ) : null}
-
-      {state.status === 'idle' ? null : (
-        <div className="ov-brand">
-          <span className="ov-dot" />
-          SteezySpins <span>· code</span> <i>STZY</i>
-        </div>
-      )}
     </div>
   );
 }

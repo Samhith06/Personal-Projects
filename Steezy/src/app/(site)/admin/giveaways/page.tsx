@@ -29,6 +29,7 @@ function GiveawayRow({ g, entries }: { g: Row; entries: number }) {
         <div className="meta">
           {g.title} · {entries} entries · {g.winnersCount} winner{g.winnersCount === 1 ? '' : 's'}
           {g.entryKeyword ? ` · ${g.entryKeyword}` : ''}
+          {g.rounds > 1 ? ` · round ${g.round} of ${g.rounds}` : ''}
         </div>
       </div>
       <span className={TAG[g.status] ?? 'tag tag--neutral'}>{g.status}</span>
@@ -59,7 +60,7 @@ export default async function GiveawaysAdmin({ searchParams }: { searchParams: F
       <section className="card stack" style={{ gap: 8 }}>
         <strong>OBS browser source</strong>
         <CopyLink value={siteUrl(`/overlay/live/${overlayToken}`)} />
-        <span className="meta">Add this once, at 1920×1080. It stays invisible until a giveaway opens, then shows the countdown and the draw. Keep this link private.</span>
+        <span className="meta">Add this once as a browser source at 900×200 (a wide banner) and scale it to fit your layout. It&apos;s invisible until the first giveaway, then shows the countdown, the draw and the last winner. Keep this link private.</span>
       </section>
       <section className="card stack">
         <strong>New giveaway</strong>
