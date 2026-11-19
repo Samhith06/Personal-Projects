@@ -17,6 +17,7 @@ export const metadata: Metadata = { title: 'Giveaway' };
 
 const NEXT: Record<string, { step: string; label: string; note: string }> = {
   draft: { step: 'open', label: 'Open giveaway', note: 'Starts taking entries, publishes the seed fingerprint and pops up on OBS.' },
+  scheduled: { step: 'opennow', label: 'Open entries now', note: 'Counting down on OBS. Entries open by themselves when it reaches zero; this skips the wait.' },
   open: { step: 'close', label: 'Close entries', note: 'Freezes the entry list so you can draw by hand.' },
   closed: { step: 'draw', label: 'Draw winner', note: 'The overlay plays the draw and shows the winner straight away.' },
 };
@@ -36,9 +37,13 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
     nextRoundOf(id),
   ]);
   const linkedRaffle = g.raffleId ? await getRaffle(g.raffleId) : null;
-  const next = NEXT[g.status];
+  const next = g.status === 'draft' && g.waitMinutes ? { ...NEXT.draft, label: `Start ${g.waitMinutes}-minute countdown` } : NEXT[g.status];
   const timerNote =
-    g.status === 'draft' && g.timerMinutes
+    g.status === 'draft' && g.waitMinutes && g.timerMinutes
+      ? `Starts a ${g.waitMinutes}-minute countdown on OBS. Then entries open for ${g.timerMinutes} minute${g.timerMinutes === 1 ? "" : "s"} and the winner is drawn automatically.`
+      : g.status === 'scheduled' && g.opensAt
+        ? `Counting down on OBS: entries open at ${g.opensAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} for ${g.timerMinutes} minute${g.timerMinutes === 1 ? "" : "s"}, then it draws. “Open entries now” skips the wait.`
+        : g.status === 'draft' && g.timerMinutes
       ? `Starts taking entries, publishes the seed fingerprint and pops up on OBS. The winner is drawn automatically ${g.timerMinutes} minutes later.`
       : g.status === 'open' && g.closesAt
         ? 'The winner is drawn automatically when the timer runs out. Only close entries to stop it early and draw by hand.'
@@ -46,7 +51,7 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      {g.status === 'open' ? <AutoRefresh seconds={3} /> : null}
+      {g.status === 'open' || g.status === 'scheduled' ? <AutoRefresh seconds={3} /> : null}
       <div>
         <Link href="/admin/giveaways" className="meta">
           ← Giveaways

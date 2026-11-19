@@ -60,6 +60,7 @@ type Reel = { strip: string[]; target: number; sliding: boolean; landed: boolean
  * The OBS browser source for a giveaway or raffle: a 900×200 banner (the same
  * shape as the stream's other banners), scaled to fit in OBS. Every state fills
  * the same banner, so the source never changes size.
+ *   scheduled → "giveaway starts in 29:59": nobody can join yet
  *   open   → title and the chat keyword · countdown · entry count
  *   closed → "entries closed, drawing…"
  *   drawn  → a slot-machine reel slides through the entrants and lands on the
@@ -76,7 +77,7 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
     () => initial.status === 'drawn' && (!initial.drawnAt || Date.now() - new Date(initial.drawnAt).getTime() > ANIMATE_WITHIN_MS),
   );
   const played = useRef<string | null>(revealed ? initial.drawnAt : null);
-  const countdown = useCountdown(state.status === 'open' ? state.closesAt : null);
+  const countdown = useCountdown(state.status === 'open' ? state.closesAt : state.status === 'scheduled' ? state.opensAt : null);
 
   useEffect(() => {
     let stop = false;
@@ -169,6 +170,31 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
           <div className="ov-bn__count">
             <span>{state.entriesLabel}</span>
             <b>{state.entries.toLocaleString('en-US')}</b>
+          </div>
+        </section>
+      ) : null}
+
+      {state.status === 'scheduled' && !drawing ? (
+        <section className="ov-bn ov-bn--open" key="scheduled">
+          <div className="ov-bn__info">
+            <span className="ov-eyebrow">
+              <span className="ov-dot ov-dot--soon" />
+              {label} coming up{eyebrowRound}
+            </span>
+            <h1 className="ov-bn__title">{state.title}</h1>
+            <span className="ov-bn__how">
+              {state.keyword ? (
+                <>
+                  Get ready to type <b>{state.keyword}</b> when it opens
+                </>
+              ) : (
+                'Entries open when the timer hits zero'
+              )}
+            </span>
+          </div>
+          <div className="ov-bn__clock">
+            <span suppressHydrationWarning>{countdown === '00:00' ? 'Opening now' : 'Starts in'}</span>
+            <b suppressHydrationWarning>{countdown ?? '--:--'}</b>
           </div>
         </section>
       ) : null}

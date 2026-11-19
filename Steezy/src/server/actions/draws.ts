@@ -12,7 +12,7 @@ import { db } from '@/server/db';
 import { giveaways, giveawayWinners, raffles, raffleWinners } from '@/server/db/schema';
 import { requireRole } from '@/server/auth/session';
 import { audit } from '@/server/services/audit';
-import { closeGiveaway, drawGiveaway, getGiveaway, openGiveaway, stopRepeating } from '@/server/services/giveaways';
+import { closeGiveaway, drawGiveaway, getGiveaway, openGiveaway, startGiveaway, stopRepeating } from '@/server/services/giveaways';
 import { closeRaffle, deleteGrant, drawRaffle, getRaffle, grantTickets, newOverlayToken, openRaffleDraw } from '@/server/services/raffles';
 import { findMember, REFERRAL_ERRORS, setReferrer } from '@/server/services/referrals';
 import { parsePrizes } from '@/lib/prizes';
@@ -139,6 +139,7 @@ const giveawayForm = z.object({
     .refine((s) => s === null || /^![a-z0-9_]{2,20}$/.test(s), 'Keyword must be like !join'),
   winnersCount: z.coerce.number().int().min(1).max(50),
   timerMinutes: z.coerce.number().int().min(1, 'Timer must be at least a minute').max(180, 'Timer can be at most 3 hours').nullable(),
+  waitMinutes: z.coerce.number().int().min(0).max(180, 'The countdown can be at most 3 hours'),
   kickLinked: z.boolean(),
   roobetApproved: z.boolean(),
   minDiscordAgeDays: z.coerce.number().int().min(0),
@@ -158,6 +159,7 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
     entryKeyword: str(fd, 'entryKeyword'),
     winnersCount: str(fd, 'winnersCount') || '1',
     timerMinutes: str(fd, 'timerMinutes') || null,
+    waitMinutes: str(fd, 'waitMinutes') || '0',
     kickLinked: fd.get('kickLinked') === 'on',
     roobetApproved: fd.get('roobetApproved') === 'on',
     minDiscordAgeDays: str(fd, 'minDiscordAgeDays') || '0',
@@ -167,7 +169,8 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
   const v = parsed.data;
   const raffle = v.raffleId ? await getRaffle(v.raffleId) : null;
   if (v.raffleId && (!raffle || raffle.status === 'drawn')) back(path, { error: 'That raffle has already been drawn.' });
-  if (v.rounds > 1 && !v.timerMinutes) back(path, { error: 'Several rounds need an auto-draw timer: each round lasts that long.' });
+  if (v.rounds > 1 && !v.timerMinutes) back(path, { error: 'Several rounds need a join window: each round is drawn when it ends.' });
+  if (v.waitMinutes && !v.timerMinutes) back(path, { error: 'A countdown needs a join window too, so the draw happens by itself.' });
   const prize = v.prize || (raffle ? `${v.raffleTicketCount} ${raffle.name} ticket${v.raffleTicketCount === 1 ? '' : 's'}` : '');
   if (!prize) back(path, { error: 'Describe the prize' });
   const values = {
@@ -180,6 +183,7 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
     winnersCount: v.winnersCount,
     // The close time is set from the timer when the giveaway opens.
     timerMinutes: v.timerMinutes,
+    waitMinutes: v.waitMinutes || null,
     eligibility: {
       kickLinked: v.kickLinked,
       roobetApproved: v.roobetApproved,
@@ -207,9 +211,17 @@ export async function giveawayStep(fd: FormData): Promise<void> {
   const step = str(fd, 'step');
   const path = `/admin/giveaways/${id}`;
   const result =
-    step === 'open' ? await openGiveaway(id, staff.id) : step === 'close' ? await closeGiveaway(id, staff.id) : step === 'draw' ? await drawGiveaway(id, staff.id) : 'bad';
+    step === 'open'
+      ? await startGiveaway(id, staff.id)
+      : step === 'opennow'
+        ? await openGiveaway(id, staff.id)
+        : step === 'close'
+          ? await closeGiveaway(id, staff.id)
+          : step === 'draw'
+            ? await drawGiveaway(id, staff.id)
+            : 'bad';
   if (result !== 'ok') back(path, { error: `Can’t ${step} this giveaway in its current state.` });
-  back(path, { ok: { open: 'Open — entries are being accepted.', close: 'Closed — entries frozen.', draw: 'Drawn — winner on the overlay now.' }[step] ?? 'Done.' });
+  back(path, { ok: { opennow: 'Open — entries are being accepted.', open: 'Started.', close: 'Closed — entries frozen.', draw: 'Drawn — winner on the overlay now.' }[step] ?? 'Done.' });
 }
 
 /** Stop the remaining rounds after the one that's running. */

@@ -16,6 +16,8 @@ export type OverlayState = {
   status: string;
   keyword: string | null;
   closesAt: string | null;
+  /** When entries open, for the "starts in" countdown of a scheduled giveaway. */
+  opensAt: string | null;
   entries: number;
   entriesLabel: string;
   players: number;
@@ -36,6 +38,7 @@ const IDLE: OverlayState = {
   status: 'idle',
   keyword: null,
   closesAt: null,
+  opensAt: null,
   entries: 0,
   entriesLabel: 'Entries',
   players: 0,
@@ -70,6 +73,7 @@ async function giveawayState(g: Giveaway): Promise<OverlayState> {
     status: g.status,
     keyword: g.entryKeyword,
     closesAt: g.closesAt?.toISOString() ?? null,
+    opensAt: g.opensAt?.toISOString() ?? null,
     entries: count,
     entriesLabel: 'Entries',
     players: count,
@@ -102,6 +106,7 @@ export async function overlayState(kind: string, token: string): Promise<Overlay
       status: r.status,
       keyword: null,
       closesAt: r.endsAt.toISOString(),
+      opensAt: null,
       entries: tickets.reduce((s, t) => s + t.tickets, 0),
       entriesLabel: 'Tickets',
       players: tickets.length,

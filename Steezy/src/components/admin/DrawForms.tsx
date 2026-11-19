@@ -75,7 +75,8 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
   );
 }
 
-const TIMER_MINUTES = [2, 3, 5, 7, 10, 15, 20, 30, 45, 60];
+const TIMER_MINUTES = [1, 2, 3, 5, 7, 10, 15, 20, 30, 45, 60];
+const WAIT_MINUTES = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
 export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; raffles?: { id: string; name: string; status: string }[] }) {
   const e = (giveaway?.eligibility ?? { kickLinked: true, minDiscordAgeDays: 7 }) as Eligibility;
@@ -116,7 +117,18 @@ export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; 
             <input id="g-win" name="winnersCount" type="number" min="1" max="50" className="input" defaultValue={giveaway?.winnersCount ?? 1} />
           </div>
           <div className="field">
-            <label htmlFor="g-timer">Auto-draw timer (starts when opened)</label>
+            <label htmlFor="g-wait">Countdown before people can join</label>
+            <select id="g-wait" name="waitMinutes" className="input" defaultValue={giveaway ? String(giveaway.waitMinutes ?? '') : '30'}>
+              <option value="">None: entries open straight away</option>
+              {WAIT_MINUTES.map((m) => (
+                <option key={m} value={m}>
+                  {m} minutes
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="g-timer">Join window, then it draws</label>
             <select id="g-timer" name="timerMinutes" className="input" defaultValue={giveaway ? String(giveaway.timerMinutes ?? '') : '5'}>
               <option value="">No timer, draw by hand</option>
               {TIMER_MINUTES.map((m) => (
@@ -148,8 +160,7 @@ export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; 
           Needs an approved Roobet username
         </label>
         <p className="meta" style={{ margin: 0 }}>
-          With a timer and more than 1 run, the next round opens by itself as soon as a winner is drawn: 30 minutes × 3 runs a giveaway every 30 minutes,
-          three times. You can stop the remaining rounds from the giveaway&apos;s page.
+          Each round: the countdown (people can&apos;t join yet), then the join window, then the draw. With more than 1 run the next round&apos;s countdown starts as soon as a winner is drawn, e.g. 30 minutes + 5 minutes × 3 runs. You can stop the remaining rounds from the giveaway&apos;s page.
         </p>
         <div>
           <button className="btn btn--primary" type="submit">

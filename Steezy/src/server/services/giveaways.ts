@@ -3,7 +3,7 @@
  * (`!join` by default) while a giveaway is open. Eligibility rules are set per
  * giveaway; members blocked from rewards can't enter.
  *
- *   draft → open (seed hash published) → closed (entries frozen) → drawn (seed revealed)
+ *   draft → [scheduled: "starts in" countdown] → open (seed hash published) → closed (entries frozen) → drawn (seed revealed)
  *
  * With a timer, the close and the draw both happen on their own when it runs out.
  */
@@ -44,13 +44,14 @@ export async function listGiveaways() {
 
 export async function publicGiveaways() {
   const open = await db.select().from(giveaways).where(eq(giveaways.status, 'open')).orderBy(asc(giveaways.closesAt));
+  const upcoming = await db.select().from(giveaways).where(eq(giveaways.status, 'scheduled')).orderBy(asc(giveaways.opensAt));
   const recent = await db
     .select()
     .from(giveaways)
     .where(and(eq(giveaways.status, 'drawn'), isNotNull(giveaways.drawnAt)))
     .orderBy(desc(giveaways.drawnAt))
     .limit(6);
-  return { open, recent };
+  return { open, upcoming, recent };
 }
 
 /** Plain-language rule list for cards, e.g. "Kick account linked". */
@@ -171,15 +172,41 @@ export async function winnersFor(giveawayIds: string[]) {
 
 /* ------------------------------------------------------------- state changes */
 
+/** Open entries now (from a draft, or ending a "starts in" countdown early). */
 export async function openGiveaway(id: string, actorId: string | null) {
   const g = await getGiveaway(id);
-  if (!g || g.status !== 'draft') return 'not_draft' as const;
+  if (!g || (g.status !== 'draft' && g.status !== 'scheduled')) return 'not_draft' as const;
   const seed = g.seed ?? newSeed();
   const opensAt = new Date();
   // The timer starts when the giveaway opens, so the countdown matches the stream.
   const closesAt = g.timerMinutes ? new Date(opensAt.getTime() + g.timerMinutes * 60_000) : null;
-  await db.update(giveaways).set({ status: 'open', seed, seedHash: hashSeed(seed), opensAt, closesAt }).where(eq(giveaways.id, id));
+  // Guarded on status, so the background sweep and a staff click can't both open it.
+  const opened = await db
+    .update(giveaways)
+    .set({ status: 'open', seed, seedHash: hashSeed(seed), opensAt, closesAt })
+    .where(and(eq(giveaways.id, id), inArray(giveaways.status, ['draft', 'scheduled'])))
+    .returning({ id: giveaways.id });
+  if (!opened.length) return 'not_draft' as const;
   await audit(actorId, 'giveaway.open', 'giveaway', id, null, { seedHash: hashSeed(seed) });
+  return 'ok' as const;
+}
+
+/**
+ * Start a draft: with a wait set, it first counts down ("starts in 30:00") and
+ * opens entries by itself when that runs out; without one it opens at once.
+ */
+export async function startGiveaway(id: string, actorId: string | null) {
+  const g = await getGiveaway(id);
+  if (!g || g.status !== 'draft') return 'not_draft' as const;
+  if (!g.waitMinutes) return openGiveaway(id, actorId);
+  const opensAt = new Date(Date.now() + g.waitMinutes * 60_000);
+  const scheduled = await db
+    .update(giveaways)
+    .set({ status: 'scheduled', opensAt, closesAt: null })
+    .where(and(eq(giveaways.id, id), eq(giveaways.status, 'draft')))
+    .returning({ id: giveaways.id });
+  if (!scheduled.length) return 'not_draft' as const;
+  await audit(actorId, 'giveaway.schedule', 'giveaway', id, null, { opensAt });
   return 'ok' as const;
 }
 
@@ -285,13 +312,17 @@ async function openNextRound(g: Giveaway) {
       timerMinutes: g.timerMinutes,
       raffleId: g.raffleId,
       raffleTicketCount: g.raffleTicketCount,
+      waitMinutes: g.waitMinutes,
       rounds: g.rounds,
       round: g.round + 1,
       repeatOf: g.id,
+      // With a wait, the next round counts down first ("starts in 30:00"), then opens by itself.
+      status: g.waitMinutes ? 'scheduled' : 'draft',
+      opensAt: g.waitMinutes ? new Date(Date.now() + g.waitMinutes * 60_000) : null,
       overlayToken: randomBytes(18).toString('base64url'),
     })
     .returning({ id: giveaways.id });
-  await openGiveaway(next.id, null);
+  if (!g.waitMinutes) await openGiveaway(next.id, null);
 }
 
 /** The round that opened after this one, if any. */
@@ -317,6 +348,18 @@ export async function stopRepeating(id: string, actorId: string | null) {
  * open giveaways count, so one staff closed by hand still waits for their draw.
  */
 export async function drawExpiredGiveaways(now = new Date()) {
+  // First, "starts in" countdowns that have run out open their entries.
+  const due = await db
+    .select({ id: giveaways.id })
+    .from(giveaways)
+    .where(and(eq(giveaways.status, 'scheduled'), isNotNull(giveaways.opensAt), lte(giveaways.opensAt, now)));
+  for (const g of due) {
+    try {
+      await openGiveaway(g.id, null);
+    } catch (error) {
+      console.error(`[giveaways] couldn't open scheduled giveaway ${g.id}`, error);
+    }
+  }
   const expired = await db
     .select({ id: giveaways.id })
     .from(giveaways)
@@ -350,6 +393,7 @@ export async function currentLiveGiveaway(now = new Date()) {
     .where(
       or(
         eq(giveaways.status, 'open'),
+        eq(giveaways.status, 'scheduled'),
         and(eq(giveaways.status, 'closed'), gte(giveaways.closesAt, new Date(now.getTime() - LIVE_CLOSED_MS))),
         and(eq(giveaways.status, 'drawn'), gte(giveaways.drawnAt, new Date(now.getTime() - LIVE_DRAWN_MS))),
       ),
@@ -359,7 +403,8 @@ export async function currentLiveGiveaway(now = new Date()) {
   const current =
     rows.filter((g) => g.status === 'drawn').sort((a, b) => time(b.drawnAt) - time(a.drawnAt))[0] ??
     rows.filter((g) => g.status === 'open').sort((a, b) => time(a.closesAt) - time(b.closesAt))[0] ??
-    rows.filter((g) => g.status === 'closed').sort((a, b) => time(b.closesAt) - time(a.closesAt))[0];
+    rows.filter((g) => g.status === 'closed').sort((a, b) => time(b.closesAt) - time(a.closesAt))[0] ??
+    rows.filter((g) => g.status === 'scheduled').sort((a, b) => time(a.opensAt) - time(b.opensAt))[0];
   if (current) return current;
   // Nothing running: the last winner stays on screen until the streamer starts a new giveaway.
   const [last] = await db

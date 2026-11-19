@@ -574,6 +574,12 @@
     0 20px 60px rgb(0 0 0 / 0.6);
 }
 
+/* "Starts in" countdown: a calmer dot, entries aren't open yet. */
+.ov-dot--soon {
+  background: var(--color-accent-300);
+  box-shadow: none;
+}
+
 /* Countdown and closed: info · clock · count. */
 .ov-bn--open {
   display: grid;

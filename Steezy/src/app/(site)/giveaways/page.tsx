@@ -28,7 +28,7 @@ export default async function GiveawaysPage({
   searchParams: Promise<{ entry?: string; why?: string }>;
 }) {
   const { entry, why } = await searchParams;
-  const [{ open, recent }, user] = await Promise.all([publicGiveaways(), getCurrentUser()]);
+  const [{ open, upcoming, recent }, user] = await Promise.all([publicGiveaways(), getCurrentUser()]);
   const [counts, entered, winners] = await Promise.all([
     Promise.all(open.map((g) => entryCount(g.id))),
     user ? Promise.all(open.map((g) => hasEntered(g.id, user.id))) : Promise.resolve(open.map(() => false)),
@@ -104,6 +104,28 @@ export default async function GiveawaysPage({
           ))}
         </div>
       )}
+
+      {upcoming.length ? (
+        <section className="stack">
+          <h2 style={{ fontSize: 24 }}>Starting soon</h2>
+          <div className="card-grid">
+            {upcoming.map((g) => (
+              <article key={g.id} className="card stack" style={{ gap: 8 }}>
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <span className="tag tag--warn">Starting soon</span>
+                  <span className="meta">{g.opensAt && formatCountdown(g.opensAt) ? `opens in ${formatCountdown(g.opensAt)}` : 'opening now'}</span>
+                </div>
+                <h2 style={{ fontSize: 22 }}>{g.prize}</h2>
+                <span className="meta">
+                  {g.timerMinutes ? `Entries open for ${g.timerMinutes} minutes` : 'Entries open on stream'}
+                  {g.entryKeyword ? ` · type ${g.entryKeyword} in chat` : ''}
+                  {g.rounds > 1 ? ` · round ${g.round} of ${g.rounds}` : ''}
+                </span>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {recent.length ? (
         <section className="stack">

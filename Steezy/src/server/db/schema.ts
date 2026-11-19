@@ -502,6 +502,12 @@ export const giveaways = pgTable('giveaways', {
   closesAt: ts('closes_at'),
   /** Minutes entries stay open once the giveaway opens; sets closesAt on open. Null = closed by hand. */
   timerMinutes: integer('timer_minutes'),
+  /**
+   * Countdown before entries open (e.g. 30): starting the giveaway, and every
+   * next round, first shows "starts in 30:00" (status `scheduled`, `opensAt` in
+   * the future), then opens entries for `timerMinutes`. Null/0 = open at once.
+   */
+  waitMinutes: integer('wait_minutes'),
   /** When set, each winner gets `raffleTicketCount` tickets in this raffle the moment it's drawn. */
   raffleId: uuid('raffle_id').references((): AnyPgColumn => raffles.id, { onDelete: 'set null' }),
   raffleTicketCount: integer('raffle_ticket_count').notNull().default(1),
@@ -518,7 +524,7 @@ export const giveaways = pgTable('giveaways', {
   seed: text('seed'),
   /** Secret path segment for the OBS browser source. */
   overlayToken: text('overlay_token').notNull(),
-  /** draft | open | closed | drawn */
+  /** draft | scheduled (counting down to opensAt) | open | closed | drawn */
   status: text('status').notNull().default('draft'),
   drawnAt: ts('drawn_at'),
   createdAt: createdAt(),

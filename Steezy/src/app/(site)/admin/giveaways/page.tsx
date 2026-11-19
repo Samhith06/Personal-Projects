@@ -12,10 +12,10 @@ import { siteUrl } from '@/lib/env';
 
 export const metadata: Metadata = { title: 'Giveaways' };
 
-const TAG: Record<string, string> = { draft: 'tag tag--neutral', open: 'tag tag--accent', closed: 'tag tag--warn', drawn: 'tag tag--neutral' };
+const TAG: Record<string, string> = { draft: 'tag tag--neutral', scheduled: 'tag tag--warn', open: 'tag tag--accent', closed: 'tag tag--warn', drawn: 'tag tag--neutral' };
 
 /** Draft and open giveaways stay at the top; closed and drawn ones move to History. */
-const ACTIVE = new Set(['draft', 'open']);
+const ACTIVE = new Set(['draft', 'scheduled', 'open']);
 
 type Row = Awaited<ReturnType<typeof listGiveaways>>[number];
 
@@ -32,7 +32,7 @@ function GiveawayRow({ g, entries }: { g: Row; entries: number }) {
           {g.rounds > 1 ? ` · round ${g.round} of ${g.rounds}` : ''}
         </div>
       </div>
-      <span className={TAG[g.status] ?? 'tag tag--neutral'}>{g.status}</span>
+      <span className={TAG[g.status] ?? 'tag tag--neutral'}>{g.status === 'scheduled' ? 'starting soon' : g.status}</span>
       <form action={deleteGiveaway}>
         <input type="hidden" name="id" value={g.id} />
         <ConfirmSubmit className="btn btn--danger" message={`Delete “${g.prize}” and its ${entries} entries? This can't be undone.`}>

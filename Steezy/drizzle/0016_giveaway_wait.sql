@@ -1,0 +1,1 @@
+ALTER TABLE "giveaways" ADD COLUMN "wait_minutes" integer;
