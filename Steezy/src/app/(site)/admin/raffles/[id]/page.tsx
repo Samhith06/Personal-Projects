@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Flash } from '@/components/admin/Flash';
 import { RaffleForm } from '@/components/admin/DrawForms';
-import { deleteRaffle, markRafflePrizePaid, raffleStep } from '@/server/actions/draws';
+import { deleteRaffle, giveRaffleTickets, markRafflePrizePaid, raffleStep, setMemberReferrer, undoRaffleTickets } from '@/server/actions/draws';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { getRaffle, getRaffleWinners, getTickets } from '@/server/services/raffles';
+import { getRaffle, getRaffleWinners, getTickets, listGrants } from '@/server/services/raffles';
+import { listReferrals } from '@/server/services/referrals';
 import { siteUrl } from '@/lib/env';
-import { formatUsd, ordinal } from '@/lib/format';
+import { formatAgo, formatUsd, ordinal, prizeName } from '@/lib/format';
 import { CopyLink } from '@/components/admin/CopyLink';
 
 export const metadata: Metadata = { title: 'Raffle' };
@@ -24,7 +25,15 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const raffle = await getRaffle(id);
   if (!raffle) notFound();
-  const [tickets, winners] = await Promise.all([getTickets(raffle), getRaffleWinners(id)]);
+  const [tickets, winners, grants, referrals] = await Promise.all([
+    getTickets(raffle),
+    getRaffleWinners(id),
+    listGrants(id),
+    raffle.referralTickets ? listReferrals() : Promise.resolve([]),
+  ]);
+  const back = `/admin/raffles/${raffle.id}`;
+  const sum = (k: 'wagerTickets' | 'referralTickets' | 'streamTickets' | 'manualTickets') => tickets.reduce((s, t) => s + t[k], 0);
+  const publicPath = raffle.slug === 'christmas' ? '/christmas' : raffle.slug ? `/raffles/${raffle.slug}` : null;
   const next = NEXT[raffle.status];
   const total = tickets.reduce((s, t) => s + t.tickets, 0);
 
@@ -37,6 +46,15 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
         <h1 className="admin__title">{raffle.name}</h1>
         <p className="meta">
           Status: {raffle.status} · {total.toLocaleString('en-US')} tickets · {tickets.length} players
+          {publicPath ? (
+            <>
+              {' '}
+              · public page <Link href={publicPath}>{publicPath}</Link>
+            </>
+          ) : null}
+        </p>
+        <p className="meta">
+          From wagers {sum('wagerTickets')} · referrals {sum('referralTickets')} · stream {sum('streamTickets')} · staff {sum('manualTickets')}
         </p>
       </div>
       <Flash {...flash} />
@@ -77,7 +95,7 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                 {ordinal(w.position)} · {w.name}
               </div>
               <span className="num" style={{ color: 'var(--color-accent)' }}>
-                {formatUsd(w.prize)}
+                {prizeName(w.prize, w.prizeLabel)}
               </span>
               {w.paidAt ? (
                 <span className="tag tag--accent">Paid</span>
@@ -96,6 +114,136 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
         </section>
       ) : null}
 
+      {raffle.status !== 'drawn' ? (
+        <section className="card stack">
+          <strong>Give or remove tickets</strong>
+          <p className="meta" style={{ margin: 0 }}>
+            For stream giveaways run outside the site, or corrections. Use a negative number to take tickets away. Giveaways linked to this raffle
+            add their tickets on their own.
+          </p>
+          <form action={giveRaffleTickets} className="stack" style={{ gap: 14 }}>
+            <input type="hidden" name="raffleId" value={raffle.id} />
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="t-member">Member (Kick, Discord or Telegram name)</label>
+                <input id="t-member" name="member" className="input" required autoComplete="off" />
+              </div>
+              <div className="field">
+                <label htmlFor="t-n">Tickets</label>
+                <input id="t-n" name="tickets" type="number" step="1" min="-1000" max="1000" className="input" defaultValue={1} required />
+              </div>
+              <div className="field">
+                <label htmlFor="t-source">Type</label>
+                <select id="t-source" name="source" className="input" defaultValue="stream">
+                  <option value="stream">Stream giveaway</option>
+                  <option value="manual">Staff adjustment</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="t-reason">Reason (the member sees it)</label>
+                <input id="t-reason" name="reason" className="input" placeholder="Stream giveaway, 21 Dec 8pm" required />
+              </div>
+            </div>
+            <div>
+              <button className="btn btn--primary" type="submit">
+                Save tickets
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      <section className="card">
+        <strong>Ticket history · stream and staff · {grants.length}</strong>
+        {grants.length === 0 ? (
+          <p className="meta" style={{ marginTop: 8 }}>
+            None yet. Wager and referral tickets are counted automatically and aren&apos;t listed here.
+          </p>
+        ) : null}
+        {grants.map((g) => (
+          <div key={g.id} className="admin-row">
+            <div className="admin-row__body">
+              <div style={{ fontWeight: 500 }}>
+                {g.tickets > 0 ? '+' : '−'}
+                {Math.abs(g.tickets)} · {g.name}
+              </div>
+              <div className="meta">
+                {g.source === 'stream' ? 'Stream giveaway' : 'Staff adjustment'}
+                {g.reason ? ` · ${g.reason}` : ''} · {g.staffName ? `by ${g.staffName}` : g.giveawayId ? 'automatic' : 'system'} · {formatAgo(g.at)}
+                {g.giveawayId ? (
+                  <>
+                    {' '}
+                    · <Link href={`/admin/giveaways/${g.giveawayId}`}>giveaway</Link>
+                  </>
+                ) : null}
+              </div>
+            </div>
+            {raffle.status !== 'drawn' ? (
+              <form action={undoRaffleTickets}>
+                <input type="hidden" name="raffleId" value={raffle.id} />
+                <input type="hidden" name="grantId" value={g.id} />
+                <ConfirmSubmit className="btn btn--secondary" message={`Undo ${g.tickets > 0 ? '+' : ''}${g.tickets} for ${g.name}?`}>
+                  Undo
+                </ConfirmSubmit>
+              </form>
+            ) : null}
+          </div>
+        ))}
+      </section>
+
+      {raffle.referralTickets ? (
+        <section className="card stack">
+          <strong>Referrals · {referrals.length}</strong>
+          <p className="meta" style={{ margin: 0 }}>
+            Members are linked by a referral link, or by typing a code in their first 14 days. You can set or clear anyone&apos;s referrer here (leave
+            “Referred by” empty to clear it). Referral tickets only count once the referred member&apos;s Roobet username is approved.
+          </p>
+          <form action={setMemberReferrer} className="row" style={{ gap: 10, alignItems: 'flex-end' }}>
+            <input type="hidden" name="back" value={back} />
+            <div className="field" style={{ flex: '1 1 200px' }}>
+              <label htmlFor="ref-member">Member</label>
+              <input id="ref-member" name="member" className="input" required autoComplete="off" />
+            </div>
+            <div className="field" style={{ flex: '1 1 200px' }}>
+              <label htmlFor="ref-by">Referred by</label>
+              <input id="ref-by" name="referrer" className="input" autoComplete="off" />
+            </div>
+            <button className="btn btn--secondary" type="submit">
+              Save referral
+            </button>
+          </form>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Referred by</th>
+                  <th>Roobet</th>
+                  <th style={{ textAlign: 'right' }}>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {referrals.map((r) => (
+                  <tr key={r.userId}>
+                    <td>{r.name}</td>
+                    <td>{r.referrerName}</td>
+                    <td>{r.roobetApproved ? <span className="tag tag--accent">Approved</span> : <span className="tag tag--neutral">Not linked</span>}</td>
+                    <td className="meta" style={{ textAlign: 'right' }}>
+                      {r.referredAt ? formatAgo(r.referredAt) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {referrals.length === 0 ? (
+              <p className="meta" style={{ padding: 8 }}>
+                No referrals yet.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       <section className="card stack">
         <strong>Settings</strong>
         <RaffleForm raffle={raffle} />
@@ -109,7 +257,11 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
               <tr>
                 <th>Member</th>
                 <th style={{ textAlign: 'right' }}>Wagered</th>
-                <th style={{ textAlign: 'right' }}>Tickets</th>
+                <th style={{ textAlign: 'right' }}>Wager</th>
+                <th style={{ textAlign: 'right' }}>Referral</th>
+                <th style={{ textAlign: 'right' }}>Stream</th>
+                <th style={{ textAlign: 'right' }}>Staff</th>
+                <th style={{ textAlign: 'right' }}>Total</th>
                 <th style={{ textAlign: 'right' }}>Share</th>
               </tr>
             </thead>
@@ -121,6 +273,18 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                     {formatUsd(t.wagered)}
                   </td>
                   <td className="num" style={{ textAlign: 'right' }}>
+                    {t.wagerTickets}
+                  </td>
+                  <td className="num" style={{ textAlign: 'right' }}>
+                    {t.referralTickets}
+                  </td>
+                  <td className="num" style={{ textAlign: 'right' }}>
+                    {t.streamTickets}
+                  </td>
+                  <td className="num" style={{ textAlign: 'right' }}>
+                    {t.manualTickets}
+                  </td>
+                  <td className="num" style={{ textAlign: 'right', fontWeight: 600 }}>
                     {t.tickets}
                   </td>
                   <td className="num meta" style={{ textAlign: 'right' }}>
@@ -143,7 +307,7 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
           <ConfirmSubmit
             className="btn btn--danger"
             message={
-              winners.some((w) => !w.paidAt && w.prize > 0)
+              winners.some((w) => !w.paidAt && (w.prize > 0 || w.prizeLabel))
                 ? `Delete “${raffle.name}”? It has unpaid winners, and they'll disappear from Payouts too.`
                 : `Delete “${raffle.name}”?`
             }

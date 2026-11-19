@@ -4,6 +4,7 @@ import { exchangeDiscordCode, upsertDiscordUser } from '@/server/auth/discord';
 import { safeEqual, safeReturnTo, takeFlowCookie } from '@/server/auth/oauth';
 import { createSession } from '@/server/auth/session';
 import { recordFingerprint } from '@/server/services/fingerprints';
+import { claimReferralCookie } from '@/server/services/referrals';
 
 /** Step 2 of Discord login: verify state, exchange the code server-side, sign in. */
 export async function GET(request: NextRequest) {
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest) {
     const userId = await upsertDiscordUser(profile);
     await createSession(userId);
     await recordFingerprint(userId, request);
+    await claimReferralCookie(userId);
   } catch (error) {
     console.error('[auth] Discord callback failed', error);
     return fail('discord_failed');

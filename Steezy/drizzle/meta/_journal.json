@@ -92,6 +92,13 @@
       "when": 1794920585474,
       "tag": "0012_double_points_schedules_and_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795102280604,
+      "tag": "0013_christmas_raffle",
+      "breakpoints": true
     }
   ]
 }

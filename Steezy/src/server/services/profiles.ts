@@ -109,7 +109,7 @@ export async function profileView(user: User) {
       .orderBy(desc(leaderboards.endsAt))
       .limit(12),
     db
-      .select({ name: raffles.name, at: raffles.drawnAt, position: raffleWinners.position, prize: raffleWinners.prize })
+      .select({ name: raffles.name, at: raffles.drawnAt, position: raffleWinners.position, prize: raffleWinners.prize, prizeLabel: raffleWinners.prizeLabel })
       .from(raffleWinners)
       .innerJoin(raffles, eq(raffles.id, raffleWinners.raffleId))
       .where(eq(raffleWinners.userId, user.id)),
@@ -129,7 +129,7 @@ export async function profileView(user: User) {
 
   const trophies: Trophy[] = [
     ...finishes.filter((f) => f.prize > 0).map((f) => ({ title: `${f.board} leaderboard · #${f.rank}`, when: f.endsAt, prize: f.prize, kind: 'leaderboard' as const })),
-    ...raffleWins.map((r) => ({ title: `${r.name} · #${r.position}`, when: r.at ?? new Date(0), prize: r.prize, kind: 'raffle' as const })),
+    ...raffleWins.map((r) => ({ title: `${r.name} · #${r.position}${r.prizeLabel ? ` · ${r.prizeLabel}` : ''}`, when: r.at ?? new Date(0), prize: r.prize > 0 ? r.prize : null, kind: 'raffle' as const })),
     ...giveawayWins.map((g) => ({ title: `Giveaway: ${g.prize}`, when: g.at ?? new Date(0), prize: null, kind: 'giveaway' as const })),
     ...milestoneRows.map((m) => ({ title: `${m.name} milestone`, when: m.at, prize: m.reward, kind: 'milestone' as const })),
   ].sort((a, b) => b.when.getTime() - a.when.getTime());

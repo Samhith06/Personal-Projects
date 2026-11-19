@@ -8,7 +8,7 @@ import { unpaidDrawPrizes, unpaidLeaderboardPrizes } from '@/server/services/adm
 import { pendingMilestoneClaims } from '@/server/services/milestones';
 import { payoutTotals } from '@/server/services/payout-tracker';
 import { getRoobetLink } from '@/server/services/member';
-import { formatAgo, formatUsd, ordinal } from '@/lib/format';
+import { formatAgo, formatUsd, ordinal, prizeName } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Payouts' };
 
@@ -102,11 +102,20 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Flas
                 {r.draw} · {ordinal(r.position)}
               </div>
               <div className="meta">
-                Tip to Roobet <b>{r.roobetUsername ?? '—'}</b> (member {r.memberName})
+                {r.prizeLabel ? (
+                  <>
+                    Item prize: contact member <b>{r.memberName}</b>
+                    {r.kickUsername ? ` (Kick ${r.kickUsername})` : ''} to arrange delivery
+                  </>
+                ) : (
+                  <>
+                    Tip to Roobet <b>{r.roobetUsername ?? '—'}</b> (member {r.memberName})
+                  </>
+                )}
               </div>
             </div>
             <span className="num" style={{ fontWeight: 600, color: 'var(--color-accent)' }}>
-              {formatUsd(r.prize)}
+              {prizeName(r.prize, r.prizeLabel)}
             </span>
             <form action={markRafflePrizePaid}>
               <input type="hidden" name="raffleId" value={r.drawId} />

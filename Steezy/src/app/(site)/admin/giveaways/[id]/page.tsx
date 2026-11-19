@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Flash } from '@/components/admin/Flash';
 import { GiveawayForm } from '@/components/admin/DrawForms';
-import { deleteGiveaway, giveawayStep, markGiveawayPaid } from '@/server/actions/draws';
+import { deleteGiveaway, giveawayStep, markGiveawayPaid, stopGiveawayRepeat } from '@/server/actions/draws';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { entrantNames, entryCount, getGiveaway, getGiveawayWinners } from '@/server/services/giveaways';
+import { entrantNames, entryCount, getGiveaway, getGiveawayWinners, nextRoundOf } from '@/server/services/giveaways';
+import { getRaffle, ticketableRaffles } from '@/server/services/raffles';
 import { liveOverlayToken } from '@/server/services/overlay';
 import { AutoRefresh } from '@/components/AutoRefresh';
 import { siteUrl } from '@/lib/env';
@@ -26,7 +27,15 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const g = await getGiveaway(id);
   if (!g) notFound();
-  const [count, names, winners, overlayToken] = await Promise.all([entryCount(id), entrantNames(id, 200), getGiveawayWinners(id), liveOverlayToken()]);
+  const [count, names, winners, overlayToken, raffles, nextRound] = await Promise.all([
+    entryCount(id),
+    entrantNames(id, 200),
+    getGiveawayWinners(id),
+    liveOverlayToken(),
+    ticketableRaffles(),
+    nextRoundOf(id),
+  ]);
+  const linkedRaffle = g.raffleId ? await getRaffle(g.raffleId) : null;
   const next = NEXT[g.status];
   const timerNote =
     g.status === 'draft' && g.timerMinutes
@@ -61,6 +70,34 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
               {next.label}
             </button>
           </form>
+        </section>
+      ) : null}
+
+      {linkedRaffle || g.repeat || nextRound ? (
+        <section className="card row" style={{ justifyContent: 'space-between' }}>
+          <span className="meta" style={{ flex: '1 1 300px' }}>
+            {linkedRaffle ? (
+              <>
+                Each winner gets {g.raffleTicketCount} ticket{g.raffleTicketCount === 1 ? '' : 's'} in{' '}
+                <Link href={`/admin/raffles/${linkedRaffle.id}`}>{linkedRaffle.name}</Link> automatically when drawn.{' '}
+              </>
+            ) : null}
+            {g.repeat ? 'Repeats: the next round opens as soon as this one is drawn.' : null}
+            {nextRound ? (
+              <>
+                {' '}
+                Next round: <Link href={`/admin/giveaways/${nextRound.id}`}>{nextRound.status}</Link>
+              </>
+            ) : null}
+          </span>
+          {g.repeat && g.status !== 'drawn' ? (
+            <form action={stopGiveawayRepeat}>
+              <input type="hidden" name="id" value={g.id} />
+              <button className="btn btn--secondary" type="submit">
+                Stop repeating
+              </button>
+            </form>
+          ) : null}
         </section>
       ) : null}
 
@@ -103,7 +140,7 @@ export default async function GiveawayAdmin({ params, searchParams }: { params: 
 
       <section className="card stack">
         <strong>Settings</strong>
-        <GiveawayForm giveaway={g} />
+        <GiveawayForm giveaway={g} raffles={raffles} />
       </section>
 
       <section className="card stack" style={{ gap: 8 }}>

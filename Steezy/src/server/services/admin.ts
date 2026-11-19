@@ -1,6 +1,6 @@
 /** Read models for the admin dashboard. Callers must check the staff role first. */
 import 'server-only';
-import { and, asc, desc, eq, gt, gte, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/server/db';
 import {
@@ -33,7 +33,7 @@ export async function queueCounts() {
       .from(leaderboardResults)
       .where(and(gt(leaderboardResults.prize, 0), isNull(leaderboardResults.paidAt), isNull(leaderboardResults.deniedAt))),
     db.select({ n: count }).from(abuseFlags).where(eq(abuseFlags.status, 'open')),
-    db.select({ n: count }).from(raffleWinners).where(and(gt(raffleWinners.prize, 0), isNull(raffleWinners.paidAt), isNull(raffleWinners.deniedAt))),
+    db.select({ n: count }).from(raffleWinners).where(and(or(gt(raffleWinners.prize, 0), isNotNull(raffleWinners.prizeLabel)), isNull(raffleWinners.paidAt), isNull(raffleWinners.deniedAt))),
     db.select({ n: count }).from(giveawayWinners).where(and(isNull(giveawayWinners.paidAt), isNull(giveawayWinners.deniedAt))),
   ]);
   return { approvals: approvals.n, payouts: payouts.n + prizes.n + raffle.n + giveaway.n, flags: flags.n };
@@ -222,14 +222,16 @@ export async function unpaidDrawPrizes() {
         draw: raffles.name,
         position: raffleWinners.position,
         prize: raffleWinners.prize,
+        prizeLabel: raffleWinners.prizeLabel,
         memberName: accountNameSql(),
+        kickUsername: users.kickUsername,
         roobetUsername: roobetLinks.requestedUsername,
       })
       .from(raffleWinners)
       .innerJoin(raffles, eq(raffles.id, raffleWinners.raffleId))
       .innerJoin(users, eq(users.id, raffleWinners.userId))
       .leftJoin(roobetLinks, eq(roobetLinks.userId, raffleWinners.userId))
-      .where(and(gt(raffleWinners.prize, 0), isNull(raffleWinners.paidAt), isNull(raffleWinners.deniedAt)))
+      .where(and(or(gt(raffleWinners.prize, 0), isNotNull(raffleWinners.prizeLabel)), isNull(raffleWinners.paidAt), isNull(raffleWinners.deniedAt)))
       .orderBy(asc(raffles.endsAt), asc(raffleWinners.position)),
     db
       .select({

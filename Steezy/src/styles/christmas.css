@@ -1,0 +1,224 @@
+/* Christmas raffle: the festive stage on /christmas, the festive hero card on /raffles, and the raffle detail parts. */
+
+:root {
+  --xmas-red: #c8202f;
+  --xmas-red-deep: #5a1a1c;
+  --xmas-gold: #e2b347;
+  --xmas-gold-soft: #f6dfa0;
+}
+
+/* Full-width stage behind the /christmas hero. The gradient is the scene's poster. */
+.xmas-stage {
+  position: relative;
+  overflow: hidden;
+  min-height: 72vh;
+  display: flex;
+  align-items: center;
+  background:
+    radial-gradient(circle at 80% 18%, color-mix(in srgb, var(--xmas-red-deep) 80%, transparent) 0, transparent 38%),
+    radial-gradient(circle at 15% 90%, var(--color-section) 0, transparent 40%),
+    linear-gradient(180deg, #1a2219 0%, var(--color-bg) 100%);
+}
+
+.xmas__scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.xmas__scene[data-ready='true'] {
+  opacity: 1;
+}
+
+/* Keeps text readable: darker on the left behind the headline, fading into the page at the bottom. */
+.xmas-hero__scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--color-bg) 0%, color-mix(in srgb, var(--color-bg) 72%, transparent) 42%, transparent 75%),
+    linear-gradient(0deg, var(--color-bg) 0%, transparent 22%);
+}
+
+.xmas-stage__content {
+  position: relative;
+  width: 100%;
+  padding-top: 56px;
+  padding-bottom: 64px;
+}
+
+.xmas-title {
+  max-width: 16ch;
+  margin-top: 8px;
+  font-size: clamp(38px, 6vw, 76px);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.xmas-stage .kicker,
+.xmas-hero .kicker {
+  color: var(--xmas-gold-soft);
+}
+
+/* The festive hero as a card on /raffles. */
+.xmas-hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 420px;
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xmas-gold) 30%, transparent);
+  background:
+    radial-gradient(circle at 80% 18%, color-mix(in srgb, var(--xmas-red-deep) 80%, transparent) 0, transparent 45%),
+    linear-gradient(180deg, #1a2219 0%, var(--color-bg) 100%);
+}
+
+.xmas-hero .xmas-hero__scrim {
+  background: linear-gradient(90deg, var(--color-bg) 0%, color-mix(in srgb, var(--color-bg) 70%, transparent) 45%, transparent 80%);
+}
+
+.xmas-hero__inner {
+  position: relative;
+  padding: 32px;
+  max-width: 760px;
+}
+
+/* Prize cards: frosted glass with a gold edge; first prize gets the red ribbon. */
+.xmas-prizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 720px;
+}
+
+.xmas-prize {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xmas-gold) 45%, transparent);
+  font-size: 12px;
+  color: var(--xmas-gold-soft);
+}
+
+.xmas-prize b {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.xmas-prize b em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--xmas-gold);
+}
+
+.xmas-prize--top {
+  flex-basis: 260px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--xmas-red) 55%, transparent), color-mix(in srgb, var(--xmas-red-deep) 70%, transparent)),
+    color-mix(in srgb, var(--color-bg) 50%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--xmas-gold) 70%, transparent),
+    0 10px 40px -12px color-mix(in srgb, var(--xmas-red) 70%, transparent);
+}
+
+.xmas-prize--top b {
+  font-size: 30px;
+}
+
+/* Nav link while the Christmas raffle runs. */
+.nav-xmas {
+  color: var(--xmas-gold-soft);
+}
+
+.dot--xmas {
+  background: var(--xmas-red);
+  box-shadow: 0 0 10px var(--xmas-red);
+}
+
+/* How-to-earn steps. */
+.way {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.way__n {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent-900);
+  box-shadow: inset 0 0 0 1px var(--color-accent-700);
+  color: var(--color-accent-300);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* "Your tickets" breakdown. */
+.ticket-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.ticket-source {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.ticket-source b {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.table tr.is-you td {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+@media (max-width: 760px) {
+  .xmas-stage {
+    min-height: 0;
+  }
+
+  .xmas-hero__scrim {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--color-bg) 60%, transparent) 0%, color-mix(in srgb, var(--color-bg) 35%, transparent) 60%, transparent 100%),
+      linear-gradient(0deg, var(--color-bg) 0%, transparent 14%);
+  }
+
+  .xmas-hero__inner {
+    padding: 22px 18px;
+  }
+
+  .xmas-prize b {
+    font-size: 20px;
+  }
+
+  .xmas-prize--top b {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas__scene {
+    transition: none;
+  }
+}

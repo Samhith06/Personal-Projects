@@ -4,6 +4,7 @@ import { linkTelegram, upsertTelegramUser, verifyTelegramLogin } from '@/server/
 import { safeReturnTo } from '@/server/auth/oauth';
 import { createSession, getCurrentUser, verifyLinkState } from '@/server/auth/session';
 import { recordFingerprint } from '@/server/services/fingerprints';
+import { claimReferralCookie } from '@/server/services/referrals';
 
 /**
  * Where the Telegram widget lands. `link=1` (from /me) attaches Telegram to the
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
     const userId = await upsertTelegramUser(profile);
     await createSession(userId);
     await recordFingerprint(userId, request);
+    await claimReferralCookie(userId);
   } catch (error) {
     console.error('[auth] Telegram callback failed', error);
     return fail('telegram_failed');

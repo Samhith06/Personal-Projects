@@ -47,6 +47,9 @@ export function maskName(name: string) {
   return `${name.slice(0, head)}**${tail ? name.slice(-tail) : ''}`;
 }
 
+/** A raffle prize as shown: the item name ("PlayStation 5") or the cash amount. */
+export const prizeName = (amount: number, label?: string | null) => (label?.trim() ? label.trim() : formatUsd(amount));
+
 /** What a board's numbers are: Roobet's weighted wager, or the raw total. */
 export const metricLabel = (metric: string) => (metric === 'weighted' ? 'weighted wager' : 'wagered');
 

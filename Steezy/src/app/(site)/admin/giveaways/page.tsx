@@ -6,6 +6,7 @@ import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
 import { CopyLink } from '@/components/admin/CopyLink';
 import { deleteGiveaway } from '@/server/actions/draws';
 import { entryCount, listGiveaways } from '@/server/services/giveaways';
+import { ticketableRaffles } from '@/server/services/raffles';
 import { liveOverlayToken } from '@/server/services/overlay';
 import { siteUrl } from '@/lib/env';
 
@@ -43,7 +44,7 @@ function GiveawayRow({ g, entries }: { g: Row; entries: number }) {
 
 export default async function GiveawaysAdmin({ searchParams }: { searchParams: FlashParams }) {
   const flash = await searchParams;
-  const [rows, overlayToken] = await Promise.all([listGiveaways(), liveOverlayToken()]);
+  const [rows, overlayToken, raffles] = await Promise.all([listGiveaways(), liveOverlayToken(), ticketableRaffles()]);
   const counts = new Map(await Promise.all(rows.map(async (g) => [g.id, await entryCount(g.id)] as const)));
   const active = rows.filter((g) => ACTIVE.has(g.status));
   const history = rows.filter((g) => !ACTIVE.has(g.status));
@@ -62,7 +63,7 @@ export default async function GiveawaysAdmin({ searchParams }: { searchParams: F
       </section>
       <section className="card stack">
         <strong>New giveaway</strong>
-        <GiveawayForm />
+        <GiveawayForm raffles={raffles} />
       </section>
       <section className="card">
         <strong>Active</strong>

@@ -7,13 +7,16 @@
  *
  * With a timer, the close and the draw both happen on their own when it runs out.
  */
+import { randomBytes } from 'node:crypto';
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, or } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { giveawayEntries, giveaways, giveawayWinners, users } from '@/server/db/schema';
 import { drawWinners, hashSeed, newSeed } from '@/lib/fair';
 import { discordAccountCreatedAt } from '@/lib/discord';
 import { watchTotals } from '@/server/kick/watchtime';
+import { lastSession, openSession } from '@/server/kick/sessions';
 import { audit } from './audit';
+import { getRaffle, grantTickets } from './raffles';
 import { personFields, publicName } from './people';
 import { approvedRoobetUid } from './wagers';
 
@@ -226,7 +229,83 @@ export async function drawGiveaway(id: string, actorId: string | null) {
   });
   if (!claimed) return 'not_closed' as const;
   await audit(actorId, 'giveaway.draw', 'giveaway', id, null, { winners, seed: g.seed, entries: entries.length });
+  if (g.raffleId) await payRaffleTickets(g, winners);
+  if (g.repeat) await repeatGiveaway(g).catch((error) => console.error(`[giveaways] next round of ${g.id} failed to open`, error));
   return 'ok' as const;
+}
+
+/**
+ * A ticket giveaway pays itself: each winner gets the tickets in the linked
+ * raffle straight away and the prize is marked paid. If the raffle has already
+ * been drawn the win stays unpaid, so staff see it in Payouts.
+ */
+async function payRaffleTickets(g: Giveaway, winners: string[]) {
+  for (const [i, userId] of winners.entries()) {
+    try {
+      const ok = await grantTickets({
+        raffleId: g.raffleId!,
+        userId,
+        tickets: g.raffleTicketCount,
+        source: 'stream',
+        reason: g.title,
+        giveawayId: g.id,
+        actorId: null,
+      });
+      if (ok) {
+        await db
+          .update(giveawayWinners)
+          .set({ paidAt: new Date() })
+          .where(and(eq(giveawayWinners.giveawayId, g.id), eq(giveawayWinners.position, i + 1)));
+      }
+    } catch (error) {
+      console.error(`[giveaways] couldn't add raffle tickets for giveaway ${g.id}`, error);
+    }
+  }
+}
+
+/**
+ * Repeating giveaways (e.g. one Christmas ticket every 30 minutes): when a round
+ * is drawn the next opens at once. The chain stops when staff untick "repeat",
+ * when the linked raffle is no longer taking tickets, or when the stream ends
+ * (only if the site is tracking live status).
+ */
+async function repeatGiveaway(g: Giveaway) {
+  if (!g.timerMinutes) return;
+  if (g.raffleId) {
+    const raffle = await getRaffle(g.raffleId);
+    if (!raffle || raffle.status === 'closed' || raffle.status === 'drawn') return;
+  }
+  const [everTracked, live] = await Promise.all([lastSession(), openSession()]);
+  if (everTracked && !live) return;
+  const [next] = await db
+    .insert(giveaways)
+    .values({
+      title: g.title,
+      prize: g.prize,
+      eligibility: g.eligibility,
+      entryKeyword: g.entryKeyword,
+      winnersCount: g.winnersCount,
+      timerMinutes: g.timerMinutes,
+      raffleId: g.raffleId,
+      raffleTicketCount: g.raffleTicketCount,
+      repeat: true,
+      repeatOf: g.id,
+      overlayToken: randomBytes(18).toString('base64url'),
+    })
+    .returning({ id: giveaways.id });
+  await openGiveaway(next.id, null);
+}
+
+/** The round a repeating giveaway opened after it, if any. */
+export async function nextRoundOf(id: string) {
+  const [row] = await db.select({ id: giveaways.id, status: giveaways.status }).from(giveaways).where(eq(giveaways.repeatOf, id)).limit(1);
+  return row ?? null;
+}
+
+/** Stop a repeating chain: the current round still finishes, no new one opens. */
+export async function stopRepeating(id: string, actorId: string | null) {
+  await db.update(giveaways).set({ repeat: false }).where(eq(giveaways.id, id));
+  await audit(actorId, 'giveaway.stop_repeat', 'giveaway', id, null, null);
 }
 
 /**

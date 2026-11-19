@@ -22,6 +22,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -76,6 +77,14 @@ export const users = pgTable(
     staffNotes: text('staff_notes'),
     /** Who sent them to play under the code. Free text typed by staff. */
     referredBy: text('referred_by'),
+    /**
+     * The member who referred them, from a referral link, a code typed in the
+     * first days after joining, or set by staff. Drives raffle referral tickets.
+     */
+    referrerId: uuid('referrer_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
+    referredAt: ts('referred_at'),
+    /** This member's own referral code (lowercase), made the first time they open their referral link. */
+    referralCode: text('referral_code'),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -85,6 +94,8 @@ export const users = pgTable(
     uniqueIndex('users_discord_id_idx').on(t.discordId),
     uniqueIndex('users_kick_user_id_idx').on(t.kickUserId),
     uniqueIndex('users_telegram_id_idx').on(t.telegramId),
+    uniqueIndex('users_referral_code_idx').on(t.referralCode),
+    index('users_referrer_idx').on(t.referrerId),
   ],
 );
 
@@ -389,7 +400,14 @@ export const raffles = pgTable('raffles', {
   metric: text('metric').notNull().default('wagered'),
   usdPerTicket: money('usd_per_ticket').notNull().default(1000),
   maxTicketsPerUser: integer('max_tickets_per_user').notNull().default(100),
+  /** Dollar value per place (0 for an item prize). */
   prizes: jsonb('prizes').$type<number[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Item name per place, e.g. "PlayStation 5" ('' = the cash amount in `prizes`). */
+  prizeLabels: jsonb('prize_labels').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Referrers also earn a ticket per `usdPerTicket` their referred members wager in the window. */
+  referralTickets: boolean('referral_tickets').notNull().default(false),
+  /** Optional public address, e.g. 'christmas' → /christmas and /raffles/christmas. */
+  slug: text('slug'),
   seedHash: text('seed_hash'),
   seed: text('seed'),
   /** Secret path segment for the OBS browser source. */
@@ -398,9 +416,38 @@ export const raffles = pgTable('raffles', {
   status: text('status').notNull().default('draft'),
   drawnAt: ts('drawn_at'),
   createdAt: createdAt(),
-});
+}, (t) => [uniqueIndex('raffles_slug_idx').on(t.slug)]);
 
-/** Ticket counts, snapshotted when the raffle closes (live counts are computed from wagers). */
+/**
+ * Tickets given outside the wager maths: stream giveaway wins (`stream`, with
+ * the giveaway) and staff adjustments (`manual`, may be negative, with a reason).
+ */
+export const raffleTicketGrants = pgTable(
+  'raffle_ticket_grants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    raffleId: uuid('raffle_id')
+      .notNull()
+      .references(() => raffles.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tickets: integer('tickets').notNull(),
+    /** 'stream' | 'manual' */
+    source: text('source').notNull(),
+    reason: text('reason'),
+    giveawayId: uuid('giveaway_id').references(() => giveaways.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('raffle_grants_raffle_user_idx').on(t.raffleId, t.userId),
+    // One grant per winner per giveaway, so a retried draw can't pay out twice.
+    uniqueIndex('raffle_grants_giveaway_user_idx').on(t.giveawayId, t.userId),
+  ],
+);
+
+/** Ticket counts, snapshotted when the raffle closes (live counts are computed from wagers and grants). */
 export const raffleTickets = pgTable(
   'raffle_tickets',
   {
@@ -410,9 +457,14 @@ export const raffleTickets = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** Total entries in the draw (the sum of the parts below, after the cap). */
     tickets: integer('tickets').notNull(),
     /** Wager in the raffle window that earned the tickets. */
     wagered: money('wagered').notNull().default(0),
+    wagerTickets: integer('wager_tickets').notNull().default(0),
+    referralTickets: integer('referral_tickets').notNull().default(0),
+    streamTickets: integer('stream_tickets').notNull().default(0),
+    manualTickets: integer('manual_tickets').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.raffleId, t.userId] })],
 );
@@ -428,6 +480,8 @@ export const raffleWinners = pgTable(
       .notNull()
       .references(() => users.id),
     prize: money('prize').notNull(),
+    /** Item prize name, e.g. "PlayStation 5" (null = cash `prize`). */
+    prizeLabel: text('prize_label'),
     paidAt: ts('paid_at'),
     /** Prize forfeited by staff (kept for the record, out of the payout queue). */
     deniedAt: ts('denied_at'),
@@ -448,6 +502,13 @@ export const giveaways = pgTable('giveaways', {
   closesAt: ts('closes_at'),
   /** Minutes entries stay open once the giveaway opens; sets closesAt on open. Null = closed by hand. */
   timerMinutes: integer('timer_minutes'),
+  /** When set, each winner gets `raffleTicketCount` tickets in this raffle the moment it's drawn. */
+  raffleId: uuid('raffle_id').references((): AnyPgColumn => raffles.id, { onDelete: 'set null' }),
+  raffleTicketCount: integer('raffle_ticket_count').notNull().default(1),
+  /** With a timer: when drawn, the next round opens straight away (until staff stop it). */
+  repeat: boolean('repeat').notNull().default(false),
+  /** The round this one was repeated from. */
+  repeatOf: uuid('repeat_of'),
   seedHash: text('seed_hash'),
   seed: text('seed'),
   /** Secret path segment for the OBS browser source. */

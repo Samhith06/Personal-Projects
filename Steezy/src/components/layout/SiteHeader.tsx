@@ -22,11 +22,13 @@ export function SiteHeader({
   live,
   huntOn,
   tournamentOn,
+  christmasOn = false,
 }: {
   user: User | null;
   live: boolean;
   huntOn: boolean;
   tournamentOn: 'signup' | 'live' | null;
+  christmasOn?: boolean;
 }) {
   const name = user ? displayName(user) : null;
   return (
@@ -37,6 +39,12 @@ export function SiteHeader({
           SteezySpins
         </Link>
         <nav className="site-nav" aria-label="Main">
+          {christmasOn ? (
+            <Link href="/christmas" className="nav-live nav-xmas">
+              <span className="dot dot--xmas" aria-hidden="true" />
+              Christmas
+            </Link>
+          ) : null}
           {NAV.map((item) => (
             <Link key={item.href} href={item.href}>
               {item.label}

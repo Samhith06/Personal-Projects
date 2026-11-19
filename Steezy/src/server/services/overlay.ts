@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { settings } from '@/server/db/schema';
-import { formatUsd, ordinal } from '@/lib/format';
+import { formatUsd, ordinal, prizeName } from '@/lib/format';
 import { currentLiveGiveaway, entrantNames, entryCount, getGiveawayByToken, getGiveawayWinners, type Giveaway } from './giveaways';
 import { getRaffleByToken, getRaffleWinners, getTickets, newOverlayToken } from './raffles';
 
@@ -94,7 +94,7 @@ export async function overlayState(kind: string, token: string): Promise<Overlay
     return {
       kind: 'raffle',
       title: r.name,
-      prizes: r.prizes.map((p, i) => `${ordinal(i + 1)} · ${formatUsd(p)}`),
+      prizes: r.prizes.map((p, i) => `${ordinal(i + 1)} · ${prizeName(p, r.prizeLabels[i])}`),
       status: r.status,
       keyword: null,
       closesAt: r.endsAt.toISOString(),
@@ -103,7 +103,7 @@ export async function overlayState(kind: string, token: string): Promise<Overlay
       players: tickets.length,
       recent: tickets.slice(0, MAX_NAMES).map((t) => `${t.name} · ${t.tickets}`),
       reel: tickets.map((t) => t.name),
-      winners: winners.map((w) => ({ name: w.name, prize: `${ordinal(w.position)} · ${formatUsd(w.prize)}` })),
+      winners: winners.map((w) => ({ name: w.name, prize: `${ordinal(w.position)} · ${prizeName(w.prize, w.prizeLabel)}` })),
       drawnAt: r.drawnAt?.toISOString() ?? null,
     };
   }

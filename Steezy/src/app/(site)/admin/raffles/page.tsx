@@ -37,7 +37,8 @@ export default async function RafflesAdmin({ searchParams }: { searchParams: Fla
                 {r.name}
               </Link>
               <div className="meta">
-                {fmt(r.startsAt)} – {fmt(r.endsAt)} · {formatUsd(r.usdPerTicket)}/ticket · {formatUsd(r.prizes.reduce((a, b) => a + b, 0))} in prizes
+                {fmt(r.startsAt)} – {fmt(r.endsAt)} · {formatUsd(r.usdPerTicket)}/ticket · {r.prizes.length} prize{r.prizes.length === 1 ? '' : 's'}
+                {r.slug ? ` · /${r.slug}` : ''}
               </div>
             </div>
             <span className={TAG[r.status] ?? 'tag tag--neutral'}>{r.status}</span>

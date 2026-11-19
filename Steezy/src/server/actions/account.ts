@@ -8,6 +8,7 @@ import { roobetLinks, users } from '@/server/db/schema';
 import { requireUser } from '@/server/auth/session';
 import { startVerification } from '@/server/kick/chat-verification';
 import { autoApproveRoobet } from '@/server/services/admin';
+import { findByReferralCode, REFERRAL_ERRORS, setReferrer } from '@/server/services/referrals';
 
 /** Public-profile privacy. Unchecked boxes are absent from the form, so absence means off. */
 export async function savePrivacy(formData: FormData): Promise<void> {
@@ -64,3 +65,17 @@ export async function submitRoobetUsername(formData: FormData): Promise<void> {
   const approved = await autoApproveRoobet(user.id).catch(() => false);
   redirect(`${page}?roobet=${approved ? 'approved' : 'submitted'}`);
 }
+
+/** A member types the referral code of whoever sent them (only in their first days on the site). */
+export async function addReferralCode(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const backTo = safeBack(String(formData.get('back') ?? ''));
+  const code = String(formData.get('code') ?? '');
+  const referrerId = await findByReferralCode(code);
+  const result = referrerId ? await setReferrer(user.id, referrerId, 'code', user.id) : 'not_found';
+  const [path, hash] = backTo.split('#');
+  const q = result === 'ok' ? 'referral=added' : `referralError=${encodeURIComponent(REFERRAL_ERRORS[result])}`;
+  redirect(`${path}${path.includes('?') ? '&' : '?'}${q}${hash ? `#${hash}` : ''}`);
+}
+
+const safeBack = (p: string) => (/^\/[a-z0-9/_-]*(#[a-z-]+)?$/i.test(p) ? p : '/me');

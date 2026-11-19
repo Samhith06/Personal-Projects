@@ -71,7 +71,8 @@ export async function payoutTotals() {
       .select({ prize: giveaways.prize })
       .from(giveawayWinners)
       .innerJoin(giveaways, eq(giveaways.id, giveawayWinners.giveawayId))
-      .where(and(isNotNull(giveawayWinners.paidAt), isNull(giveawayWinners.deniedAt))),
+      // Ticket giveaways pay in raffle tickets, not dollars ("1 Christmas ticket" isn't $1).
+      .where(and(isNotNull(giveawayWinners.paidAt), isNull(giveawayWinners.deniedAt), isNull(giveaways.raffleId))),
     db.select({ prize: bonusHunts.gtbPrize }).from(bonusHunts).where(isNotNull(bonusHunts.gtbPrizePaidAt)),
     db.select({ prize: tourneyGames.prize }).from(tourneyGames).where(isNotNull(tourneyGames.prizePaidAt)),
   ]);

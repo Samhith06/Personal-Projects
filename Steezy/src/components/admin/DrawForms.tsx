@@ -1,6 +1,7 @@
 import { saveGiveaway, saveRaffle } from '@/server/actions/draws';
 import type { Giveaway, Eligibility } from '@/server/services/giveaways';
 import type { Raffle } from '@/server/services/raffles';
+import { formatPrizes } from '@/lib/prizes';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -28,7 +29,7 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
           </div>
           <div className="field">
             <label htmlFor="r-metric">Count</label>
-            <select id="r-metric" name="metric" className="input" defaultValue={raffle?.metric ?? 'wagered'}>
+            <select id="r-metric" name="metric" className="input" defaultValue={raffle?.metric ?? 'weighted'}>
               <option value="wagered">Total wagered</option>
               <option value="weighted">Weighted wagered</option>
             </select>
@@ -38,14 +39,32 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
             <input id="r-per" name="usdPerTicket" type="number" min="1" step="1" className="input" defaultValue={raffle?.usdPerTicket ?? 1000} required />
           </div>
           <div className="field">
-            <label htmlFor="r-max">Max tickets per member</label>
-            <input id="r-max" name="maxTicketsPerUser" type="number" min="1" step="1" className="input" defaultValue={raffle?.maxTicketsPerUser ?? 100} required />
+            <label htmlFor="r-max">Max wager + referral tickets per member (0 = no limit)</label>
+            <input id="r-max" name="maxTicketsPerUser" type="number" min="0" step="1" className="input" defaultValue={raffle?.maxTicketsPerUser ?? 0} required />
+          </div>
+          <div className="field">
+            <label htmlFor="r-slug">Own page (optional), e.g. christmas</label>
+            <input id="r-slug" name="slug" className="input" placeholder="christmas" defaultValue={raffle?.slug ?? ''} />
           </div>
         </div>
         <div className="field">
-          <label htmlFor="r-prizes">Prizes in dollars, 1st first (one winner per prize)</label>
-          <input id="r-prizes" name="prizes" className="input" defaultValue={(raffle?.prizes ?? [500, 250, 100, 50, 50]).join(', ')} required />
+          <label htmlFor="r-prizes">Prizes, 1st first, one per line. A number is cash; anything else is an item. “4 x GTA 6” fills four places.</label>
+          <textarea
+            id="r-prizes"
+            name="prizes"
+            className="input"
+            rows={5}
+            defaultValue={raffle ? formatPrizes(raffle.prizes, raffle.prizeLabels) : ['500', '250', '100', '50', '50'].join('\n')}
+            required
+          />
         </div>
+        <label className="check">
+          <input type="checkbox" name="referralTickets" defaultChecked={raffle?.referralTickets ?? false} />
+          Referral tickets: members also earn a ticket for every “dollars per ticket” their referred members wager in the window
+        </label>
+        <p className="meta" style={{ margin: 0 }}>
+          Stream giveaway and staff tickets come on top of the cap. Tickets from wagers and referrals need the wagering member&apos;s Roobet username approved.
+        </p>
         <div>
           <button className="btn btn--primary" type="submit">
             {raffle ? 'Save changes' : 'Create raffle'}
@@ -58,7 +77,7 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
 
 const TIMER_MINUTES = [2, 3, 5, 7, 10, 15, 30];
 
-export function GiveawayForm({ giveaway }: { giveaway?: Giveaway }) {
+export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; raffles?: { id: string; name: string; status: string }[] }) {
   const e = (giveaway?.eligibility ?? { kickLinked: true, minDiscordAgeDays: 7 }) as Eligibility;
   return (
     <form action={saveGiveaway} className="stack" style={{ gap: 14 }}>
@@ -70,8 +89,23 @@ export function GiveawayForm({ giveaway }: { giveaway?: Giveaway }) {
             <input id="g-title" name="title" className="input" defaultValue={giveaway?.title ?? 'Stream giveaway'} required />
           </div>
           <div className="field">
-            <label htmlFor="g-prize">Prize (shown publicly)</label>
-            <input id="g-prize" name="prize" className="input" defaultValue={giveaway?.prize ?? '$10 Roobet tip'} required />
+            <label htmlFor="g-raffle">Prize is raffle tickets in</label>
+            <select id="g-raffle" name="raffleId" className="input" defaultValue={giveaway?.raffleId ?? ''}>
+              <option value="">No raffle (normal prize)</option>
+              {raffles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} ({r.status})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="g-tickets">Tickets per winner</label>
+            <input id="g-tickets" name="raffleTicketCount" type="number" min="1" max="100" className="input" defaultValue={giveaway?.raffleTicketCount ?? 1} />
+          </div>
+          <div className="field">
+            <label htmlFor="g-prize">Prize (shown publicly; blank = “1 … ticket” for raffle prizes)</label>
+            <input id="g-prize" name="prize" className="input" defaultValue={giveaway ? giveaway.prize : '$10 Roobet tip'} />
           </div>
           <div className="field">
             <label htmlFor="g-kw">Chat keyword (blank = site only)</label>
@@ -108,6 +142,10 @@ export function GiveawayForm({ giveaway }: { giveaway?: Giveaway }) {
         <label className="check">
           <input type="checkbox" name="roobetApproved" defaultChecked={e.roobetApproved ?? false} />
           Needs an approved Roobet username
+        </label>
+        <label className="check">
+          <input type="checkbox" name="repeat" defaultChecked={giveaway?.repeat ?? false} />
+          Repeat: when the timer draws a winner, open the next round straight away (stops when the stream ends, the raffle closes, or you press Stop)
         </label>
         <div>
           <button className="btn btn--primary" type="submit">

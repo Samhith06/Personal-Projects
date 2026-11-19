@@ -9,6 +9,7 @@ import { openSession } from '@/server/kick/sessions';
 import { liveHunt } from '@/server/services/hunts';
 import { liveTourney } from '@/server/services/tourney';
 import { currentLeaderboard } from '@/server/services/leaderboards';
+import { getRaffleBySlug } from '@/server/services/raffles';
 import { boostEnd, boostState, currentBoost } from '@/server/services/wager-boosts';
 import { displayName } from '@/lib/identity';
 
@@ -20,14 +21,22 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   });
   // Members confirm after every sign-in; visitors once per browser.
   const showAgeGate = user ? await needsAgeConfirmation(user) : !(await cookies()).has(AGE_COOKIE);
-  const [session, hunt, tournament, boost, board] = await Promise.all([
+  const [session, hunt, tournament, boost, board, christmas] = await Promise.all([
     openSession().catch(() => null),
     liveHunt().catch(() => null),
     liveTourney().catch(() => null),
     currentBoost().catch(() => null),
     currentLeaderboard().catch(() => null),
+    getRaffleBySlug('christmas').catch(() => null),
   ]);
   const tournamentOn = tournament ? (tournament.status === 'running' ? 'live' : 'signup') : null;
+  // The Christmas raffle shows in the nav while it runs and for two weeks after its draw.
+  const christmasOn = Boolean(
+    christmas &&
+      (christmas.status === 'open' ||
+        christmas.status === 'closed' ||
+        (christmas.status === 'drawn' && christmas.drawnAt && Date.now() - christmas.drawnAt.getTime() < 14 * 86_400_000)),
+  );
 
   // Double points only means something while a leaderboard is running.
   const now = new Date();
@@ -45,7 +54,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           serverNow={now.toISOString()}
         />
       ) : null}
-      <SiteHeader user={user} live={Boolean(session)} huntOn={Boolean(hunt)} tournamentOn={tournamentOn} />
+      <SiteHeader user={user} live={Boolean(session)} huntOn={Boolean(hunt)} tournamentOn={tournamentOn} christmasOn={christmasOn} />
       <main id="main">{children}</main>
       <SiteFooter />
       {showAgeGate ? <AgeGate name={user ? displayName(user) : null} /> : null}

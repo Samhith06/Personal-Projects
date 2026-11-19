@@ -1,14 +1,23 @@
 /**
- * Wager raffles: every `usdPerTicket` wagered on Roobet under STZY inside the
- * raffle window is one ticket (capped per member). Only members with an
- * approved Roobet username can hold tickets.
+ * Raffles. A member's tickets come from up to four places:
+ *
+ *   - wager:    every `usdPerTicket` they wager on Roobet under STZY in the window
+ *               (needs an approved Roobet username);
+ *   - referral: (when the raffle has referrals on) every `usdPerTicket` each
+ *               member they referred wagers in the window, counted per friend;
+ *   - stream:   tickets won in stream giveaways linked to the raffle;
+ *   - manual:   staff adjustments, + or −, always with a reason.
+ *
+ * Wager and referral tickets are worked out live from the Roobet sync and share
+ * the per-member cap (0 = no cap); stream and manual tickets come on top.
  *
  *   draft → open (seed hash published) → closed (tickets frozen) → drawn (seed revealed)
  */
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/server/db';
-import { raffles, raffleTickets, raffleWinners, users } from '@/server/db/schema';
+import { raffles, raffleTicketGrants, raffleTickets, raffleWinners, users } from '@/server/db/schema';
 import { drawWinners, hashSeed, newSeed } from '@/lib/fair';
 import { audit } from './audit';
 import { personFields, publicName } from './people';
@@ -20,6 +29,11 @@ export const newOverlayToken = () => randomBytes(18).toString('base64url');
 
 export async function getRaffle(id: string) {
   const [row] = await db.select().from(raffles).where(eq(raffles.id, id)).limit(1);
+  return row ?? null;
+}
+
+export async function getRaffleBySlug(slug: string) {
+  const [row] = await db.select().from(raffles).where(eq(raffles.slug, slug.toLowerCase())).limit(1);
   return row ?? null;
 }
 
@@ -37,6 +51,15 @@ export async function openRaffles() {
   return db.select().from(raffles).where(eq(raffles.status, 'open')).orderBy(asc(raffles.endsAt));
 }
 
+/** Raffles a stream giveaway can hand tickets out for (not yet drawn). */
+export async function ticketableRaffles() {
+  return db
+    .select({ id: raffles.id, name: raffles.name, status: raffles.status })
+    .from(raffles)
+    .where(inArray(raffles.status, ['draft', 'open', 'closed']))
+    .orderBy(desc(raffles.startsAt));
+}
+
 export async function pastRaffles(limit = 6) {
   return db
     .select()
@@ -46,12 +69,94 @@ export async function pastRaffles(limit = 6) {
     .limit(limit);
 }
 
-export const ticketsFor = (raffle: Pick<Raffle, 'usdPerTicket' | 'maxTicketsPerUser'>, wagered: number) =>
-  Math.min(raffle.maxTicketsPerUser, Math.floor(wagered / raffle.usdPerTicket));
+/** Prize per place: the item name or the cash amount, 1st first. */
+export const rafflePrizeNames = (r: Pick<Raffle, 'prizes' | 'prizeLabels'>) =>
+  r.prizes.map((amount, i) => ({ amount, label: r.prizeLabels[i]?.trim() || null }));
 
-export type TicketRow = { userId: string; tickets: number; wagered: number; name: string };
+/** Wager (or referral) tickets for a dollar amount. */
+export const ticketsForWager = (raffle: Pick<Raffle, 'usdPerTicket'>, wagered: number) => Math.max(0, Math.floor(wagered / raffle.usdPerTicket));
 
-/** Live ticket counts from wagers (open raffles), or the frozen snapshot (closed/drawn). */
+export type TicketRow = {
+  userId: string;
+  name: string;
+  tickets: number;
+  wagered: number;
+  wagerTickets: number;
+  referralTickets: number;
+  streamTickets: number;
+  manualTickets: number;
+};
+
+/** Grants (stream + manual) per member. */
+async function grantTotals(raffleId: string) {
+  const rows = await db
+    .select({
+      userId: raffleTicketGrants.userId,
+      stream: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} = 'stream'), 0)::int`,
+      manual: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} <> 'stream'), 0)::int`,
+    })
+    .from(raffleTicketGrants)
+    .where(eq(raffleTicketGrants.raffleId, raffleId))
+    .groupBy(raffleTicketGrants.userId);
+  return new Map(rows.map((r) => [r.userId, r]));
+}
+
+/** Combine the parts into a row: cap the automatic tickets, never go below zero. */
+function combine(raffle: Raffle, parts: { wagered: number; wagerRaw: number; referralRaw: number; stream: number; manual: number }) {
+  const cap = raffle.maxTicketsPerUser > 0 ? raffle.maxTicketsPerUser : Infinity;
+  const wagerTickets = Math.min(cap, parts.wagerRaw);
+  const referralTickets = Math.min(cap - wagerTickets, parts.referralRaw);
+  const tickets = Math.max(0, wagerTickets + referralTickets + parts.stream + parts.manual);
+  return { wagered: parts.wagered, wagerTickets, referralTickets, streamTickets: parts.stream, manualTickets: parts.manual, tickets };
+}
+
+/** Live counts from wagers, referrals and grants. */
+async function computeTickets(raffle: Raffle): Promise<TicketRow[]> {
+  const totals = (await wagerTotals(raffle.startsAt, raffle.endsAt, raffle.metric as Metric)).filter((t) => t.userId);
+  const wagerBy = new Map(totals.map((t) => [t.userId!, t]));
+
+  // Referral tickets: per friend, so $900 + $900 from two friends is 0, not 1.
+  const referralBy = new Map<string, number>();
+  if (raffle.referralTickets && totals.length) {
+    const friends = await db
+      .select({ id: users.id, referrerId: users.referrerId })
+      .from(users)
+      .where(and(inArray(users.id, [...wagerBy.keys()]), sql`${users.referrerId} is not null`));
+    for (const f of friends) {
+      const w = wagerBy.get(f.id);
+      if (!w || w.blocked || !f.referrerId) continue;
+      const t = ticketsForWager(raffle, w.total);
+      if (t) referralBy.set(f.referrerId, (referralBy.get(f.referrerId) ?? 0) + t);
+    }
+  }
+
+  const grants = await grantTotals(raffle.id);
+  const ids = [...new Set([...wagerBy.keys(), ...referralBy.keys(), ...grants.keys()])];
+  if (!ids.length) return [];
+  const people = await db
+    .select({ id: users.id, blocked: users.blockedFromRewards, ...personFields })
+    .from(users)
+    .where(inArray(users.id, ids));
+
+  return people
+    .filter((p) => !p.blocked)
+    .map((p) => {
+      const w = wagerBy.get(p.id);
+      const g = grants.get(p.id);
+      const parts = combine(raffle, {
+        wagered: w?.total ?? 0,
+        wagerRaw: w ? ticketsForWager(raffle, w.total) : 0,
+        referralRaw: referralBy.get(p.id) ?? 0,
+        stream: g?.stream ?? 0,
+        manual: g?.manual ?? 0,
+      });
+      return { userId: p.id, name: publicName(p), ...parts };
+    })
+    .filter((t) => t.tickets > 0)
+    .sort((a, b) => b.tickets - a.tickets || b.wagered - a.wagered);
+}
+
+/** Live ticket counts (draft/open), or the frozen snapshot (closed/drawn). */
 export async function getTickets(raffle: Raffle): Promise<TicketRow[]> {
   if (raffle.status === 'closed' || raffle.status === 'drawn') {
     const rows = await db
@@ -59,40 +164,82 @@ export async function getTickets(raffle: Raffle): Promise<TicketRow[]> {
         userId: raffleTickets.userId,
         tickets: raffleTickets.tickets,
         wagered: raffleTickets.wagered,
+        wagerTickets: raffleTickets.wagerTickets,
+        referralTickets: raffleTickets.referralTickets,
+        streamTickets: raffleTickets.streamTickets,
+        manualTickets: raffleTickets.manualTickets,
         ...personFields,
       })
       .from(raffleTickets)
       .innerJoin(users, eq(users.id, raffleTickets.userId))
       .where(eq(raffleTickets.raffleId, raffle.id))
-      .orderBy(desc(raffleTickets.tickets));
-    return rows.map((r) => ({ userId: r.userId, tickets: r.tickets, wagered: r.wagered, name: publicName(r) }));
+      .orderBy(desc(raffleTickets.tickets), desc(raffleTickets.wagered));
+    return rows
+      .filter((r) => r.tickets > 0)
+      .map((r) => ({
+        userId: r.userId,
+        name: publicName(r),
+        tickets: r.tickets,
+        wagered: r.wagered,
+        wagerTickets: r.wagerTickets,
+        referralTickets: r.referralTickets,
+        streamTickets: r.streamTickets,
+        manualTickets: r.manualTickets,
+      }));
   }
-
-  const totals = await wagerTotals(raffle.startsAt, raffle.endsAt, raffle.metric as Metric);
-  const members = totals.filter((t) => t.userId && !t.blocked);
-  if (!members.length) return [];
-  const people = await db
-    .select({
-      id: users.id,
-      ...personFields,
-    })
-    .from(users)
-    .where(inArray(users.id, members.map((m) => m.userId!)));
-  const byId = new Map(people.map((p) => [p.id, p]));
-  return members
-    .map((m) => ({ userId: m.userId!, tickets: ticketsFor(raffle, m.total), wagered: m.total, name: publicName(byId.get(m.userId!)!) }))
-    .filter((t) => t.tickets > 0);
+  return computeTickets(raffle);
 }
 
-/** A member's own position in a raffle: tickets, progress to the next one. */
-export async function myRaffleStatus(raffle: Raffle, userId: string) {
+export type MyReferral = { name: string; tickets: number; linked: boolean };
+
+/** A member's own position: tickets by source, progress to the next wager ticket, who they referred. */
+export async function myRaffleStatus(raffle: Raffle, userId: string, all?: TicketRow[]) {
+  const rows = all ?? (await getTickets(raffle));
+  const index = rows.findIndex((r) => r.userId === userId);
+  const row = index >= 0 ? rows[index] : null;
   const uid = await approvedRoobetUid(userId);
-  if (!uid) return { linked: false as const };
-  const wagered = await wagerTotalFor(uid, raffle.startsAt, raffle.endsAt, raffle.metric as Metric);
-  const tickets = ticketsFor(raffle, wagered);
-  const capped = tickets >= raffle.maxTicketsPerUser;
-  const towardNext = wagered - tickets * raffle.usdPerTicket;
-  return { linked: true as const, wagered, tickets, capped, towardNext };
+  const wagered = row?.wagered ?? (uid ? await wagerTotalFor(uid, raffle.startsAt, raffle.endsAt, raffle.metric as Metric) : 0);
+  const capped = raffle.maxTicketsPerUser > 0 && (row?.wagerTickets ?? 0) + (row?.referralTickets ?? 0) >= raffle.maxTicketsPerUser;
+  const towardNext = wagered - Math.floor(wagered / raffle.usdPerTicket) * raffle.usdPerTicket;
+
+  // The people this member referred, with what each one has earned them so far (no dollar amounts: those are private).
+  let referrals: MyReferral[] = [];
+  if (raffle.referralTickets) {
+    const friends = await db
+      .select({ id: users.id, blocked: users.blockedFromRewards, ...personFields })
+      .from(users)
+      .where(eq(users.referrerId, userId));
+    referrals = await Promise.all(
+      friends.map(async (f) => {
+        const fuid = await approvedRoobetUid(f.id);
+        const w = fuid && !f.blocked ? await wagerTotalFor(fuid, raffle.startsAt, raffle.endsAt, raffle.metric as Metric) : 0;
+        return { name: publicName(f), tickets: ticketsForWager(raffle, w), linked: Boolean(fuid) };
+      }),
+    );
+    referrals.sort((a, b) => b.tickets - a.tickets);
+  }
+
+  const grants = await db
+    .select({ tickets: raffleTicketGrants.tickets, source: raffleTicketGrants.source, reason: raffleTicketGrants.reason, at: raffleTicketGrants.createdAt })
+    .from(raffleTicketGrants)
+    .where(and(eq(raffleTicketGrants.raffleId, raffle.id), eq(raffleTicketGrants.userId, userId)))
+    .orderBy(desc(raffleTicketGrants.createdAt))
+    .limit(50);
+
+  return {
+    linked: Boolean(uid),
+    rank: row ? index + 1 : null,
+    tickets: row?.tickets ?? 0,
+    wagerTickets: row?.wagerTickets ?? 0,
+    referralTickets: row?.referralTickets ?? 0,
+    streamTickets: row?.streamTickets ?? 0,
+    manualTickets: row?.manualTickets ?? 0,
+    wagered,
+    capped,
+    towardNext,
+    referrals,
+    grants,
+  };
 }
 
 export async function getRaffleWinners(raffleId: string) {
@@ -100,6 +247,7 @@ export async function getRaffleWinners(raffleId: string) {
     .select({
       position: raffleWinners.position,
       prize: raffleWinners.prize,
+      prizeLabel: raffleWinners.prizeLabel,
       paidAt: raffleWinners.paidAt,
       userId: raffleWinners.userId,
       ...personFields,
@@ -109,6 +257,117 @@ export async function getRaffleWinners(raffleId: string) {
     .where(eq(raffleWinners.raffleId, raffleId))
     .orderBy(asc(raffleWinners.position));
   return rows.map((r) => ({ ...r, name: publicName(r) }));
+}
+
+/* ----------------------------------------------------------- ticket grants */
+
+export type GrantInput = {
+  raffleId: string;
+  userId: string;
+  tickets: number;
+  source: 'stream' | 'manual';
+  reason: string | null;
+  giveawayId?: string | null;
+  actorId: string | null;
+};
+
+/**
+ * Give (or take away, with a negative count) tickets. Works until the draw; on a
+ * closed raffle the frozen snapshot is updated too. Returns false if the raffle
+ * is already drawn, or the giveaway already paid this member.
+ */
+export async function grantTickets(input: GrantInput) {
+  const raffle = await getRaffle(input.raffleId);
+  if (!raffle || raffle.status === 'drawn' || !Number.isInteger(input.tickets) || input.tickets === 0) return false;
+  const done = await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(raffleTicketGrants)
+      .values({
+        raffleId: input.raffleId,
+        userId: input.userId,
+        tickets: input.tickets,
+        source: input.source,
+        reason: input.reason,
+        giveawayId: input.giveawayId ?? null,
+        createdBy: input.actorId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: raffleTicketGrants.id });
+    if (!inserted.length) return false;
+    if (raffle.status === 'closed') await adjustSnapshot(tx, raffle.id, input.userId, input.source, input.tickets);
+    return true;
+  });
+  if (done) {
+    await audit(input.actorId, 'raffle.tickets', 'raffle', input.raffleId, null, {
+      userId: input.userId,
+      tickets: input.tickets,
+      source: input.source,
+      reason: input.reason,
+      giveawayId: input.giveawayId ?? null,
+    });
+  }
+  return done;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Add a grant to a frozen row (creating it if the member had no tickets at close). */
+async function adjustSnapshot(tx: Tx, raffleId: string, userId: string, source: 'stream' | 'manual', delta: number) {
+  const total = sql`greatest(0, ${raffleTickets.wagerTickets} + ${raffleTickets.referralTickets} + ${raffleTickets.streamTickets} + ${raffleTickets.manualTickets} + ${delta})`;
+  const set =
+    source === 'stream'
+      ? { streamTickets: sql`${raffleTickets.streamTickets} + ${delta}`, tickets: total }
+      : { manualTickets: sql`${raffleTickets.manualTickets} + ${delta}`, tickets: total };
+  await tx
+    .insert(raffleTickets)
+    .values({
+      raffleId,
+      userId,
+      tickets: Math.max(0, delta),
+      streamTickets: source === 'stream' ? delta : 0,
+      manualTickets: source === 'manual' ? delta : 0,
+    })
+    .onConflictDoUpdate({
+      target: [raffleTickets.raffleId, raffleTickets.userId],
+      set,
+    });
+}
+
+/** Undo a grant (before the draw). */
+export async function deleteGrant(grantId: string, actorId: string | null) {
+  const [g] = await db.select().from(raffleTicketGrants).where(eq(raffleTicketGrants.id, grantId)).limit(1);
+  if (!g) return false;
+  const raffle = await getRaffle(g.raffleId);
+  if (!raffle || raffle.status === 'drawn') return false;
+  await db.transaction(async (tx) => {
+    await tx.delete(raffleTicketGrants).where(eq(raffleTicketGrants.id, grantId));
+    if (raffle.status === 'closed') await adjustSnapshot(tx, raffle.id, g.userId, g.source === 'stream' ? 'stream' : 'manual', -g.tickets);
+  });
+  await audit(actorId, 'raffle.tickets_undo', 'raffle', g.raffleId, g, null);
+  return true;
+}
+
+/** Every grant on a raffle, newest first, for staff. */
+export async function listGrants(raffleId: string, limit = 200) {
+  const staff = alias(users, 'staff');
+  const rows = await db
+    .select({
+      id: raffleTicketGrants.id,
+      tickets: raffleTicketGrants.tickets,
+      source: raffleTicketGrants.source,
+      reason: raffleTicketGrants.reason,
+      giveawayId: raffleTicketGrants.giveawayId,
+      at: raffleTicketGrants.createdAt,
+      ...personFields,
+      staffName: sql<string | null>`coalesce(${staff.discordUsername}, ${staff.telegramUsername})`,
+    })
+    .from(raffleTicketGrants)
+    .innerJoin(users, eq(users.id, raffleTicketGrants.userId))
+    .leftJoin(staff, eq(staff.id, raffleTicketGrants.createdBy))
+    .where(eq(raffleTicketGrants.raffleId, raffleId))
+    .orderBy(desc(raffleTicketGrants.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, name: r.kickUsername || r.discordUsername || r.telegramUsername || 'Member' }));
 }
 
 /* ------------------------------------------------------------- state changes */
@@ -122,18 +381,36 @@ export async function openRaffleDraw(id: string, actorId: string | null) {
   return 'ok' as const;
 }
 
-/** Freeze tickets. Idempotent. */
+/** Freeze tickets. */
 export async function closeRaffle(id: string, actorId: string | null) {
   const raffle = await getRaffle(id);
   if (!raffle || raffle.status !== 'open') return 'not_open' as const;
-  const tickets = await getTickets(raffle);
-  await db.transaction(async (tx) => {
+  const tickets = await computeTickets(raffle);
+  const closed = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(raffles)
+      .set({ status: 'closed' })
+      .where(and(eq(raffles.id, id), eq(raffles.status, 'open')))
+      .returning({ id: raffles.id });
+    if (!rows.length) return false;
     await tx.delete(raffleTickets).where(eq(raffleTickets.raffleId, id));
     if (tickets.length) {
-      await tx.insert(raffleTickets).values(tickets.map((t) => ({ raffleId: id, userId: t.userId, tickets: t.tickets, wagered: t.wagered })));
+      await tx.insert(raffleTickets).values(
+        tickets.map((t) => ({
+          raffleId: id,
+          userId: t.userId,
+          tickets: t.tickets,
+          wagered: t.wagered,
+          wagerTickets: t.wagerTickets,
+          referralTickets: t.referralTickets,
+          streamTickets: t.streamTickets,
+          manualTickets: t.manualTickets,
+        })),
+      );
     }
-    await tx.update(raffles).set({ status: 'closed' }).where(eq(raffles.id, id));
+    return true;
   });
+  if (!closed) return 'not_open' as const;
   await audit(actorId, 'raffle.close', 'raffle', id, null, {
     players: tickets.length,
     tickets: tickets.reduce((s, t) => s + t.tickets, 0),
@@ -141,7 +418,7 @@ export async function closeRaffle(id: string, actorId: string | null) {
   return 'ok' as const;
 }
 
-/** Pick winners with the committed seed and reveal it. */
+/** Pick one different winner per prize with the committed seed, and reveal it. */
 export async function drawRaffle(id: string, actorId: string | null) {
   const raffle = await getRaffle(id);
   if (!raffle || raffle.status !== 'closed' || !raffle.seed) return 'not_closed' as const;
@@ -152,12 +429,22 @@ export async function drawRaffle(id: string, actorId: string | null) {
     entries.map((e) => ({ id: e.userId, weight: e.tickets })),
     raffle.prizes.length,
   );
-  await db.transaction(async (tx) => {
+  const prizes = rafflePrizeNames(raffle);
+  const claimed = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(raffles)
+      .set({ status: 'drawn', drawnAt: new Date() })
+      .where(and(eq(raffles.id, id), eq(raffles.status, 'closed')))
+      .returning({ id: raffles.id });
+    if (!rows.length) return false;
     if (winners.length) {
-      await tx.insert(raffleWinners).values(winners.map((userId, i) => ({ raffleId: id, position: i + 1, userId, prize: raffle.prizes[i] ?? 0 })));
+      await tx
+        .insert(raffleWinners)
+        .values(winners.map((userId, i) => ({ raffleId: id, position: i + 1, userId, prize: prizes[i]?.amount ?? 0, prizeLabel: prizes[i]?.label ?? null })));
     }
-    await tx.update(raffles).set({ status: 'drawn', drawnAt: new Date() }).where(eq(raffles.id, id));
+    return true;
   });
+  if (!claimed) return 'not_closed' as const;
   await audit(actorId, 'raffle.draw', 'raffle', id, null, { winners, seed: raffle.seed });
   return 'ok' as const;
 }
