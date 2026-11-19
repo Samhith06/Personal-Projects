@@ -317,14 +317,16 @@
 }
 
 /* -------------------------------------------------------------------------- */
-/* Fixed frame: every giveaway/raffle state is the same 720×760 box in the     */
-/* middle of the canvas, so the OBS source never resizes or shifts.            */
+/* Fixed frame: every giveaway/raffle state is the same 640×300 box in the     */
+/* middle of the canvas, so the OBS source never resizes or shifts. It's kept  */
+/* short and wide so it doesn't sit over the stream's chat.                    */
 /* -------------------------------------------------------------------------- */
 
 .ov-frame {
   box-sizing: border-box;
-  width: 720px;
-  height: 760px;
+  width: 640px;
+  height: 300px;
+  border-radius: 14px;
 }
 
 .ov-panel.ov-frame {
@@ -334,44 +336,69 @@
 
 .ov-frame .ov-panel__head {
   flex: none;
+  gap: 4px;
+  padding: 14px 20px 12px;
 }
 
-/* Title: always two lines tall, cut with … if longer, so it can't push the layout. */
+.ov-frame .ov-eyebrow {
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ov-frame .ov-dot {
+  width: 8px;
+  height: 8px;
+}
+
+/* Title: one line, cut with … if longer, so it can't push the layout. */
 .ov-frame .ov-panel__head h1 {
-  height: 88px;
-  font-size: 40px;
-  line-height: 44px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 26px;
+  line-height: 32px;
 }
 
+/* Body: countdown + count on the left, join list on the right. */
 .ov-frame .ov-panel__body {
   flex: 1;
   min-height: 0;
+  padding: 14px 20px 16px;
+}
+
+.ov-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 16px;
+}
+
+.ov-split__main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* The countdown call-out: "Giveaway draws in 29:41 · Type !join in the Kick chat to enter". */
 .ov-call {
-  flex: none;
+  flex: 1;
+  min-height: 0;
   box-sizing: border-box;
-  height: 190px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 16px 24px;
-  border-radius: 14px;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 10px;
   background: var(--color-accent-900);
   box-shadow: inset 0 0 0 1px var(--color-accent-700);
   text-align: center;
 }
 
 .ov-call__label {
-  font-size: 18px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -379,7 +406,7 @@
 }
 
 .ov-call__clock {
-  font-size: 72px;
+  font-size: 46px;
   line-height: 1;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -388,20 +415,25 @@
 }
 
 .ov-call__clock--text {
-  font-size: 40px;
+  font-size: 26px;
 }
 
 .ov-call__how {
-  font-size: 22px;
+  font-size: 15px;
   color: var(--color-text);
 }
 
 .ov-call__how b {
-  padding: 2px 10px;
-  border-radius: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
   background: var(--color-accent);
   color: #1a1404;
   font-weight: 800;
+}
+
+.ov-frame .ov-count b {
+  font-size: 28px;
+  line-height: 1.1;
 }
 
 .ov-count--row {
@@ -413,14 +445,36 @@
 
 .ov-count--row span {
   display: inline;
-  font-size: 18px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-/* Join list fills whatever height is left; it never grows the frame. */
+/* Closed state: the entry count sits where the join list was. */
+.ov-count--side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--color-surface-2);
+}
+
+.ov-count--side span {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ov-frame .ov-prizes {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+/* Join list fills the right column; it never grows the frame. */
 .ov-list {
-  flex: 1;
   min-height: 0;
   overflow: hidden;
 }
@@ -429,25 +483,61 @@
   height: auto;
 }
 
+.ov-frame .ov-recent li {
+  height: 30px;
+  font-size: 15px;
+}
+
+.ov-recent li:first-child {
+  border-top: 0;
+}
+
 .ov-list--empty {
   display: grid;
   place-items: center;
+  padding: 10px;
   border: 1px dashed var(--color-surface-2);
-  border-radius: 12px;
-  font-size: 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: center;
   color: var(--color-muted);
 }
 
 .ov-center.ov-frame {
   justify-content: center;
+  gap: 12px;
+  padding: 20px 28px;
   overflow: hidden;
 }
 
+.ov-frame .ov-reel__name {
+  padding: 12px 16px;
+  border-radius: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 44px;
+}
+
 .ov-winner.ov-frame {
-  width: 720px;
+  width: 640px;
 }
 
 .ov-winner.ov-frame .ov-winner__name {
   max-width: 100%;
   line-height: 1.05;
+}
+
+.ov-frame .ov-winner__prize {
+  font-size: 22px;
+}
+
+.ov-frame .ov-winner__more {
+  gap: 4px 16px;
+  font-size: 15px;
+}
+
+.ov-frame .ov-winner__fair {
+  padding: 4px 10px;
+  font-size: 13px;
 }

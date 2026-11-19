@@ -25,10 +25,10 @@ function useCountdown(iso: string | null) {
 }
 
 /** Winner name size that keeps long names inside the fixed frame. */
-const winnerSize = (name: string) => (name.length <= 9 ? 104 : name.length <= 14 ? 80 : name.length <= 20 ? 60 : 46);
+const winnerSize = (name: string) => (name.length <= 9 ? 68 : name.length <= 14 ? 54 : name.length <= 20 ? 42 : 32);
 
 /** Rows that fit the join list's fixed area; longer lists scroll. */
-const VISIBLE_ROWS = 7;
+const VISIBLE_ROWS = 6;
 /** Scroll speed: seconds per name, so long lists still crawl slowly enough to read. */
 const SECONDS_PER_NAME = 1.8;
 
@@ -63,9 +63,10 @@ function JoinList({ names, waiting }: { names: string[]; waiting: string }) {
 
 /**
  * The 1920×1080 OBS browser source for a giveaway or raffle. Every state
- * (entries, closed, reel, winner) sits in the same fixed 720×760 frame in the
- * middle, so the source never grows, shrinks or shifts as people join.
- *   open   → entry panel (keyword, timer, live count, newest joins)
+ * (entries, closed, reel, winner) sits in the same fixed 640×300 frame in the
+ * middle, so the source never grows, shrinks or shifts as people join. It's a
+ * short, wide rectangle so it doesn't cover the stream's chat.
+ *   open   → entry panel (timer + keyword and count on the left, joins scrolling on the right)
  *   closed → "entries closed" panel
  *   drawn  → name reel that slows to a stop on the winner, then the winner card for 30 s, then nothing
  * The permanent link (kind `live`) follows whichever giveaway is running and is `idle`, drawing nothing, in between.
@@ -166,38 +167,40 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
             </span>
             <h1>{state.title}</h1>
           </header>
-          <div className="ov-panel__body">
-            <div className="ov-call">
-              {countdown ? (
-                <>
-                  <span className="ov-call__label" suppressHydrationWarning>
-                    {state.kind === 'raffle' ? 'Raffle closes in' : countdown === '00:00' ? 'Drawing now…' : 'Giveaway draws in'}
-                  </span>
-                  {/* The server's second and the browser's can differ by one; the next tick settles it. */}
-                  <b className="ov-call__clock" suppressHydrationWarning>
-                    {countdown}
-                  </b>
-                </>
-              ) : (
-                <span className="ov-call__label">{state.kind === 'raffle' ? 'Raffle open' : 'Draw coming up soon'}</span>
-              )}
-              <span className="ov-call__how">
-                {state.keyword ? (
+          <div className="ov-panel__body ov-split">
+            <div className="ov-split__main">
+              <div className="ov-call">
+                {countdown ? (
                   <>
-                    Type <b>{state.keyword}</b> in the Kick chat to enter
+                    <span className="ov-call__label" suppressHydrationWarning>
+                      {state.kind === 'raffle' ? 'Raffle closes in' : countdown === '00:00' ? 'Drawing now…' : 'Giveaway draws in'}
+                    </span>
+                    {/* The server's second and the browser's can differ by one; the next tick settles it. */}
+                    <b className="ov-call__clock" suppressHydrationWarning>
+                      {countdown}
+                    </b>
                   </>
-                ) : state.kind === 'raffle' ? (
-                  '1 ticket per $1k wagered · code STZY'
                 ) : (
-                  'Enter on SteezySpins.com'
+                  <span className="ov-call__label">{state.kind === 'raffle' ? 'Raffle open' : 'Draw coming up soon'}</span>
                 )}
-              </span>
+                <span className="ov-call__how">
+                  {state.keyword ? (
+                    <>
+                      Type <b>{state.keyword}</b> in the Kick chat to enter
+                    </>
+                  ) : state.kind === 'raffle' ? (
+                    '1 ticket per $1k wagered · code STZY'
+                  ) : (
+                    'Enter on SteezySpins.com'
+                  )}
+                </span>
+              </div>
+              <div className="ov-count ov-count--row">
+                <span>{state.entriesLabel}</span>
+                <b>{state.entries.toLocaleString('en-US')}</b>
+              </div>
+              {state.kind === 'raffle' && state.prizes.length > 1 ? <div className="ov-prizes">{state.prizes.join(' · ')}</div> : null}
             </div>
-            <div className="ov-count ov-count--row">
-              <span>{state.entriesLabel}</span>
-              <b>{state.entries.toLocaleString('en-US')}</b>
-            </div>
-            {state.kind === 'raffle' && state.prizes.length > 1 ? <div className="ov-prizes">{state.prizes.join('   ·   ')}</div> : null}
             <JoinList names={state.recent} waiting={state.keyword ? `Be the first: type ${state.keyword} in chat` : 'Waiting for the first entry…'} />
           </div>
         </section>
@@ -209,14 +212,16 @@ export function DrawOverlay({ kind, token, initial, preview }: { kind: string; t
             <span className="ov-eyebrow">Entries closed</span>
             <h1>{state.title}</h1>
           </header>
-          <div className="ov-panel__body">
-            <div className="ov-count">
+          <div className="ov-panel__body ov-split">
+            <div className="ov-split__main">
+              <div className="ov-call">
+                <span className="ov-call__label">Entries closed</span>
+                <b className="ov-call__clock ov-call__clock--text">Drawing in a moment…</b>
+              </div>
+            </div>
+            <div className="ov-count ov-count--side">
               <span>{state.entriesLabel}</span>
               <b>{state.entries.toLocaleString('en-US')}</b>
-            </div>
-            <div className="ov-call">
-              <span className="ov-call__label">Entries closed</span>
-              <b className="ov-call__clock ov-call__clock--text">Drawing in a moment…</b>
             </div>
           </div>
         </section>
