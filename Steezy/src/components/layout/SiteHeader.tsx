@@ -9,7 +9,8 @@ const NAV = [
   { href: '/leaderboard', label: 'Leaderboard' },
   { href: '/milestones', label: 'Milestones' },
   { href: '/giveaways', label: 'Giveaways' },
-  { href: '/raffles', label: 'Raffles' },
+  // The raffle slot is the Christmas raffle: its own page while it's on, the raffles list until then.
+  { href: '/raffles', label: 'Christmas raffle', christmas: true },
   { href: '/hall-of-fame', label: 'Hall of Fame' },
 ];
 
@@ -39,17 +40,18 @@ export function SiteHeader({
           SteezySpins
         </Link>
         <nav className="site-nav" aria-label="Main">
-          {christmasOn ? (
-            <Link href="/christmas" className="nav-live nav-xmas">
-              <span className="dot dot--xmas" aria-hidden="true" />
-              Christmas
-            </Link>
-          ) : null}
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
+          {NAV.map((item) =>
+            'christmas' in item && christmasOn ? (
+              <Link key={item.href} href="/christmas" className="nav-live nav-xmas">
+                <span className="dot dot--xmas" aria-hidden="true" />
+                {item.label}
+              </Link>
+            ) : (
+              <Link key={item.href} href={item.href}>
+                {item.label}
+              </Link>
+            ),
+          )}
           {huntOn ? (
             <Link href="/hunt" className="nav-live">
               <span className="dot dot--live" aria-hidden="true" />

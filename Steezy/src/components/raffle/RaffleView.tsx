@@ -163,12 +163,14 @@ export function RaffleDetails({ data, path, notice }: { data: RaffleViewData; pa
           </Way>
           {raffle.referralTickets ? (
             <Way n="3" title="Refer your friends">
-              Share your referral link. Every {per} a friend you referred wagers earns <b>you</b> a ticket too, on top of their own.
+              Share your referral link. Every {per} weighted wager a friend you referred puts in earns <b>you</b> a ticket too, on top of their own —
+              for every friend you refer. To claim them, message a mod on Telegram or open a support ticket on Discord. We check the referral and add
+              your tickets.
             </Way>
           ) : null}
           {raffle.maxTicketsPerUser > 0 ? (
             <p className="meta" style={{ margin: 0 }}>
-              Up to {raffle.maxTicketsPerUser} tickets per person from wagering and referrals.
+              Up to {raffle.maxTicketsPerUser} tickets per person from wagering.
             </p>
           ) : null}
           <p className="meta" style={{ margin: 0 }}>
@@ -253,7 +255,7 @@ function YourTickets({ raffle, mine, chance, players }: { raffle: Raffle; mine: 
         </p>
       ) : mine.capped ? (
         <p className="meta" style={{ margin: 0 }}>
-          You&apos;ve hit the cap for wager and referral tickets.
+          You&apos;ve hit the cap for wager tickets.
         </p>
       ) : raffle.status === 'open' ? (
         <div className="stack" style={{ gap: 8 }}>
@@ -286,6 +288,10 @@ function YourTickets({ raffle, mine, chance, players }: { raffle: Raffle; mine: 
               <span>
                 {g.source === 'stream' ? (
                   (g.reason ?? 'Stream giveaway')
+                ) : g.source === 'referral' ? (
+                  <>
+                    Referral{g.reason ? <span className="meta"> · {g.reason}</span> : null}
+                  </>
                 ) : (
                   <>
                     Adjustment{g.reason ? <span className="meta"> · {g.reason}</span> : null}
@@ -326,10 +332,14 @@ function ReferralCard({
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>Your referrals</strong>
         <span className="meta">
-          {friends.length} referred · {mine?.referralTickets ?? 0} ticket{mine?.referralTickets === 1 ? '' : 's'} earned
+          {friends.length} referred · {mine?.referralTickets ?? 0} ticket{mine?.referralTickets === 1 ? '' : 's'} added
         </span>
       </div>
-      {notice?.referral === 'added' ? <p className="notice notice--ok">Saved: your referrer gets tickets when you wager.</p> : null}
+      <p className="meta" style={{ margin: 0 }}>
+        Referral tickets are added by the team. Message a mod on Telegram or open a support ticket on Discord to claim what your friends are worth
+        below.
+      </p>
+      {notice?.referral === 'added' ? <p className="notice notice--ok">Saved: your referrer can claim tickets when you wager.</p> : null}
       {notice?.referralError ? <p className="notice notice--danger">{notice.referralError}</p> : null}
       {referral.code && open ? (
         <div className="stack" style={{ gap: 6 }}>
@@ -350,7 +360,7 @@ function ReferralCard({
                 {!f.linked ? <span className="meta"> · hasn&apos;t linked Roobet yet</span> : null}
               </span>
               <span className="num">
-                {f.tickets} ticket{f.tickets === 1 ? '' : 's'}
+                worth {f.tickets} ticket{f.tickets === 1 ? '' : 's'}
               </span>
             </div>
           ))}

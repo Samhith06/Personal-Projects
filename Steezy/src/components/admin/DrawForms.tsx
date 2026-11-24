@@ -28,18 +28,11 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
             <input id="r-end" name="endDay" type="date" className="input" defaultValue={day(end)} required />
           </div>
           <div className="field">
-            <label htmlFor="r-metric">Count</label>
-            <select id="r-metric" name="metric" className="input" defaultValue={raffle?.metric ?? 'weighted'}>
-              <option value="wagered">Total wagered</option>
-              <option value="weighted">Weighted wagered</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="r-per">Dollars per ticket</label>
+            <label htmlFor="r-per">Weighted wager per ticket ($)</label>
             <input id="r-per" name="usdPerTicket" type="number" min="1" step="1" className="input" defaultValue={raffle?.usdPerTicket ?? 1000} required />
           </div>
           <div className="field">
-            <label htmlFor="r-max">Max wager + referral tickets per member (0 = no limit)</label>
+            <label htmlFor="r-max">Max wager tickets per member (0 = no limit)</label>
             <input id="r-max" name="maxTicketsPerUser" type="number" min="0" step="1" className="input" defaultValue={raffle?.maxTicketsPerUser ?? 0} required />
           </div>
           <div className="field">
@@ -60,10 +53,11 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
         </div>
         <label className="check">
           <input type="checkbox" name="referralTickets" defaultChecked={raffle?.referralTickets ?? false} />
-          Referral tickets: members also earn a ticket for every “dollars per ticket” their referred members wager in the window
+          Referrals: members get a referral link and see what each friend is worth. Staff add the referral tickets by hand when a member claims them
         </label>
         <p className="meta" style={{ margin: 0 }}>
-          Stream giveaway and staff tickets come on top of the cap. Tickets from wagers and referrals need the wagering member&apos;s Roobet username approved.
+          Everything counts weighted wager. Referral, stream giveaway and staff tickets come on top of the cap. Wager tickets need the member&apos;s
+          Roobet username approved.
         </p>
         <div>
           <button className="btn btn--primary" type="submit">

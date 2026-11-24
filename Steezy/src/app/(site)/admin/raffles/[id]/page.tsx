@@ -5,7 +5,7 @@ import { Flash } from '@/components/admin/Flash';
 import { RaffleForm } from '@/components/admin/DrawForms';
 import { deleteRaffle, giveRaffleTickets, markRafflePrizePaid, raffleStep, setMemberReferrer, undoRaffleTickets } from '@/server/actions/draws';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { getRaffle, getRaffleWinners, getTickets, listGrants } from '@/server/services/raffles';
+import { getRaffle, getRaffleWinners, getTickets, listGrants, referralWorth } from '@/server/services/raffles';
 import { listReferrals } from '@/server/services/referrals';
 import { siteUrl } from '@/lib/env';
 import { formatAgo, formatUsd, ordinal, prizeName } from '@/lib/format';
@@ -25,12 +25,16 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const raffle = await getRaffle(id);
   if (!raffle) notFound();
-  const [tickets, winners, grants, referrals] = await Promise.all([
+  const [tickets, winners, grants, referrals, worth] = await Promise.all([
     getTickets(raffle),
     getRaffleWinners(id),
     listGrants(id),
     raffle.referralTickets ? listReferrals() : Promise.resolve([]),
+    raffle.referralTickets ? referralWorth(raffle) : Promise.resolve(new Map<string, { wagered: number; tickets: number }>()),
   ]);
+  // Referral tickets already added, per referrer, to compare with what their friends are worth.
+  const referralGiven = new Map<string, number>();
+  for (const t of tickets) if (t.referralTickets) referralGiven.set(t.userId, t.referralTickets);
   const back = `/admin/raffles/${raffle.id}`;
   const sum = (k: 'wagerTickets' | 'referralTickets' | 'streamTickets' | 'manualTickets') => tickets.reduce((s, t) => s + t[k], 0);
   const publicPath = raffle.slug === 'christmas' ? '/christmas' : raffle.slug ? `/raffles/${raffle.slug}` : null;
@@ -118,8 +122,8 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
         <section className="card stack">
           <strong>Give or remove tickets</strong>
           <p className="meta" style={{ margin: 0 }}>
-            For stream giveaways run outside the site, or corrections. Use a negative number to take tickets away. Giveaways linked to this raffle
-            add their tickets on their own.
+            For referral claims, stream giveaways run outside the site, or corrections. Use a negative number to take tickets away. Giveaways
+            linked to this raffle add their tickets on their own.
           </p>
           <form action={giveRaffleTickets} className="stack" style={{ gap: 14 }}>
             <input type="hidden" name="raffleId" value={raffle.id} />
@@ -136,6 +140,7 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                 <label htmlFor="t-source">Type</label>
                 <select id="t-source" name="source" className="input" defaultValue="stream">
                   <option value="stream">Stream giveaway</option>
+                  <option value="referral">Referral</option>
                   <option value="manual">Staff adjustment</option>
                 </select>
               </div>
@@ -154,10 +159,10 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
       ) : null}
 
       <section className="card">
-        <strong>Ticket history · stream and staff · {grants.length}</strong>
+        <strong>Ticket history · referral, stream and staff · {grants.length}</strong>
         {grants.length === 0 ? (
           <p className="meta" style={{ marginTop: 8 }}>
-            None yet. Wager and referral tickets are counted automatically and aren&apos;t listed here.
+            None yet. Wager tickets are counted automatically and aren&apos;t listed here.
           </p>
         ) : null}
         {grants.map((g) => (
@@ -168,7 +173,7 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                 {Math.abs(g.tickets)} · {g.name}
               </div>
               <div className="meta">
-                {g.source === 'stream' ? 'Stream giveaway' : 'Staff adjustment'}
+                {g.source === 'stream' ? 'Stream giveaway' : g.source === 'referral' ? 'Referral' : 'Staff adjustment'}
                 {g.reason ? ` · ${g.reason}` : ''} · {g.staffName ? `by ${g.staffName}` : g.giveawayId ? 'automatic' : 'system'} · {formatAgo(g.at)}
                 {g.giveawayId ? (
                   <>
@@ -196,7 +201,9 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
           <strong>Referrals · {referrals.length}</strong>
           <p className="meta" style={{ margin: 0 }}>
             Members are linked by a referral link, or by typing a code in their first 14 days. You can set or clear anyone&apos;s referrer here (leave
-            “Referred by” empty to clear it). Referral tickets only count once the referred member&apos;s Roobet username is approved.
+            “Referred by” empty to clear it). Referral tickets are added by hand above (Type: Referral) when a member claims them. “Worth” is the
+            friend&apos;s weighted wager in the raffle window, one ticket per {formatUsd(raffle.usdPerTicket)}; the referrer&apos;s “Added” is what
+            they&apos;ve been given for all their friends so far.
           </p>
           <form action={setMemberReferrer} className="row" style={{ gap: 10, alignItems: 'flex-end' }}>
             <input type="hidden" name="back" value={back} />
@@ -219,6 +226,9 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                   <th>Member</th>
                   <th>Referred by</th>
                   <th>Roobet</th>
+                  <th style={{ textAlign: 'right' }}>Weighted wager</th>
+                  <th style={{ textAlign: 'right' }}>Worth</th>
+                  <th style={{ textAlign: 'right' }}>Referrer added</th>
                   <th style={{ textAlign: 'right' }}>When</th>
                 </tr>
               </thead>
@@ -228,6 +238,15 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
                     <td>{r.name}</td>
                     <td>{r.referrerName}</td>
                     <td>{r.roobetApproved ? <span className="tag tag--accent">Approved</span> : <span className="tag tag--neutral">Not linked</span>}</td>
+                    <td className="num" style={{ textAlign: 'right' }}>
+                      {formatUsd(worth.get(r.userId)?.wagered ?? 0)}
+                    </td>
+                    <td className="num" style={{ textAlign: 'right' }}>
+                      {worth.get(r.userId)?.tickets ?? 0}
+                    </td>
+                    <td className="num meta" style={{ textAlign: 'right' }}>
+                      {referralGiven.get(r.referrerId) ?? 0}
+                    </td>
                     <td className="meta" style={{ textAlign: 'right' }}>
                       {r.referredAt ? formatAgo(r.referredAt) : '—'}
                     </td>

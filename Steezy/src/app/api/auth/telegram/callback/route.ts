@@ -44,6 +44,6 @@ export async function GET(request: NextRequest) {
 const LINK_ERRORS: Record<string, string> = {
   telegram_unconfigured: 'Telegram login isn’t set up on this server yet.',
   telegram_invalid: 'That Telegram login expired. Please try again.',
-  telegram_taken: 'That Telegram account already has its own SteezySpins account.',
+  telegram_taken: 'That Telegram already has its own SteezySpins account. Ask a mod to merge the two accounts.',
   telegram_failed: 'Couldn’t link Telegram. Please try again.',
 };

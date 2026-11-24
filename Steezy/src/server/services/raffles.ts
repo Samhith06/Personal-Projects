@@ -1,15 +1,16 @@
 /**
  * Raffles. A member's tickets come from up to four places:
  *
- *   - wager:    every `usdPerTicket` they wager on Roobet under STZY in the window
- *               (needs an approved Roobet username);
- *   - referral: (when the raffle has referrals on) every `usdPerTicket` each
- *               member they referred wagers in the window, counted per friend;
+ *   - wager:    every `usdPerTicket` of weighted wager on Roobet under STZY in
+ *               the window (needs an approved Roobet username);
+ *   - referral: added by staff once they've checked a claim (the member messages
+ *               a mod): every `usdPerTicket` each referred friend wagers. Pages
+ *               show what each friend is worth so claims are easy to check;
  *   - stream:   tickets won in stream giveaways linked to the raffle;
  *   - manual:   staff adjustments, + or −, always with a reason.
  *
- * Wager and referral tickets are worked out live from the Roobet sync and share
- * the per-member cap (0 = no cap); stream and manual tickets come on top.
+ * Wager tickets are worked out live from the Roobet sync and capped per member
+ * (0 = no cap); referral, stream and manual tickets come on top.
  *
  *   draft → open (seed hash published) → closed (tickets frozen) → drawn (seed revealed)
  */
@@ -87,13 +88,14 @@ export type TicketRow = {
   manualTickets: number;
 };
 
-/** Grants (stream + manual) per member. */
+/** Grants (stream, referral, manual) per member. */
 async function grantTotals(raffleId: string) {
   const rows = await db
     .select({
       userId: raffleTicketGrants.userId,
       stream: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} = 'stream'), 0)::int`,
-      manual: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} <> 'stream'), 0)::int`,
+      referral: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} = 'referral'), 0)::int`,
+      manual: sql<number>`coalesce(sum(${raffleTicketGrants.tickets}) filter (where ${raffleTicketGrants.source} not in ('stream', 'referral')), 0)::int`,
     })
     .from(raffleTicketGrants)
     .where(eq(raffleTicketGrants.raffleId, raffleId))
@@ -101,37 +103,30 @@ async function grantTotals(raffleId: string) {
   return new Map(rows.map((r) => [r.userId, r]));
 }
 
-/** Combine the parts into a row: cap the automatic tickets, never go below zero. */
-function combine(raffle: Raffle, parts: { wagered: number; wagerRaw: number; referralRaw: number; stream: number; manual: number }) {
+/** Combine the parts into a row: cap the wager tickets, never go below zero. */
+function combine(raffle: Raffle, parts: { wagered: number; wagerRaw: number; referral: number; stream: number; manual: number }) {
   const cap = raffle.maxTicketsPerUser > 0 ? raffle.maxTicketsPerUser : Infinity;
   const wagerTickets = Math.min(cap, parts.wagerRaw);
-  const referralTickets = Math.min(cap - wagerTickets, parts.referralRaw);
-  const tickets = Math.max(0, wagerTickets + referralTickets + parts.stream + parts.manual);
-  return { wagered: parts.wagered, wagerTickets, referralTickets, streamTickets: parts.stream, manualTickets: parts.manual, tickets };
+  const tickets = Math.max(0, wagerTickets + parts.referral + parts.stream + parts.manual);
+  return { wagered: parts.wagered, wagerTickets, referralTickets: parts.referral, streamTickets: parts.stream, manualTickets: parts.manual, tickets };
 }
 
-/** Live counts from wagers, referrals and grants. */
+/**
+ * What each member's wager in the window is worth to whoever referred them, by
+ * member id. Per friend, so $900 + $900 from two friends is 0, not 1.
+ */
+export async function referralWorth(raffle: Raffle) {
+  const totals = (await wagerTotals(raffle.startsAt, raffle.endsAt, raffle.metric as Metric)).filter((t) => t.userId && !t.blocked);
+  return new Map(totals.map((t) => [t.userId!, { wagered: t.total, tickets: ticketsForWager(raffle, t.total) }]));
+}
+
+/** Live counts from wagers and grants. */
 async function computeTickets(raffle: Raffle): Promise<TicketRow[]> {
   const totals = (await wagerTotals(raffle.startsAt, raffle.endsAt, raffle.metric as Metric)).filter((t) => t.userId);
   const wagerBy = new Map(totals.map((t) => [t.userId!, t]));
 
-  // Referral tickets: per friend, so $900 + $900 from two friends is 0, not 1.
-  const referralBy = new Map<string, number>();
-  if (raffle.referralTickets && totals.length) {
-    const friends = await db
-      .select({ id: users.id, referrerId: users.referrerId })
-      .from(users)
-      .where(and(inArray(users.id, [...wagerBy.keys()]), sql`${users.referrerId} is not null`));
-    for (const f of friends) {
-      const w = wagerBy.get(f.id);
-      if (!w || w.blocked || !f.referrerId) continue;
-      const t = ticketsForWager(raffle, w.total);
-      if (t) referralBy.set(f.referrerId, (referralBy.get(f.referrerId) ?? 0) + t);
-    }
-  }
-
   const grants = await grantTotals(raffle.id);
-  const ids = [...new Set([...wagerBy.keys(), ...referralBy.keys(), ...grants.keys()])];
+  const ids = [...new Set([...wagerBy.keys(), ...grants.keys()])];
   if (!ids.length) return [];
   const people = await db
     .select({ id: users.id, blocked: users.blockedFromRewards, ...personFields })
@@ -146,7 +141,7 @@ async function computeTickets(raffle: Raffle): Promise<TicketRow[]> {
       const parts = combine(raffle, {
         wagered: w?.total ?? 0,
         wagerRaw: w ? ticketsForWager(raffle, w.total) : 0,
-        referralRaw: referralBy.get(p.id) ?? 0,
+        referral: g?.referral ?? 0,
         stream: g?.stream ?? 0,
         manual: g?.manual ?? 0,
       });
@@ -199,10 +194,11 @@ export async function myRaffleStatus(raffle: Raffle, userId: string, all?: Ticke
   const row = index >= 0 ? rows[index] : null;
   const uid = await approvedRoobetUid(userId);
   const wagered = row?.wagered ?? (uid ? await wagerTotalFor(uid, raffle.startsAt, raffle.endsAt, raffle.metric as Metric) : 0);
-  const capped = raffle.maxTicketsPerUser > 0 && (row?.wagerTickets ?? 0) + (row?.referralTickets ?? 0) >= raffle.maxTicketsPerUser;
+  const capped = raffle.maxTicketsPerUser > 0 && (row?.wagerTickets ?? 0) >= raffle.maxTicketsPerUser;
   const towardNext = wagered - Math.floor(wagered / raffle.usdPerTicket) * raffle.usdPerTicket;
 
-  // The people this member referred, with what each one has earned them so far (no dollar amounts: those are private).
+  // The people this member referred, with what each one is worth so far. Staff add these as referral tickets
+  // when the member claims them. No dollar amounts here: those are private.
   let referrals: MyReferral[] = [];
   if (raffle.referralTickets) {
     const friends = await db
@@ -261,11 +257,13 @@ export async function getRaffleWinners(raffleId: string) {
 
 /* ----------------------------------------------------------- ticket grants */
 
+export type GrantSource = 'stream' | 'referral' | 'manual';
+
 export type GrantInput = {
   raffleId: string;
   userId: string;
   tickets: number;
-  source: 'stream' | 'manual';
+  source: GrantSource;
   reason: string | null;
   giveawayId?: string | null;
   actorId: string | null;
@@ -312,12 +310,14 @@ export async function grantTickets(input: GrantInput) {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Add a grant to a frozen row (creating it if the member had no tickets at close). */
-async function adjustSnapshot(tx: Tx, raffleId: string, userId: string, source: 'stream' | 'manual', delta: number) {
+async function adjustSnapshot(tx: Tx, raffleId: string, userId: string, source: GrantSource, delta: number) {
   const total = sql`greatest(0, ${raffleTickets.wagerTickets} + ${raffleTickets.referralTickets} + ${raffleTickets.streamTickets} + ${raffleTickets.manualTickets} + ${delta})`;
   const set =
     source === 'stream'
       ? { streamTickets: sql`${raffleTickets.streamTickets} + ${delta}`, tickets: total }
-      : { manualTickets: sql`${raffleTickets.manualTickets} + ${delta}`, tickets: total };
+      : source === 'referral'
+        ? { referralTickets: sql`${raffleTickets.referralTickets} + ${delta}`, tickets: total }
+        : { manualTickets: sql`${raffleTickets.manualTickets} + ${delta}`, tickets: total };
   await tx
     .insert(raffleTickets)
     .values({
@@ -325,6 +325,7 @@ async function adjustSnapshot(tx: Tx, raffleId: string, userId: string, source: 
       userId,
       tickets: Math.max(0, delta),
       streamTickets: source === 'stream' ? delta : 0,
+      referralTickets: source === 'referral' ? delta : 0,
       manualTickets: source === 'manual' ? delta : 0,
     })
     .onConflictDoUpdate({
@@ -341,7 +342,7 @@ export async function deleteGrant(grantId: string, actorId: string | null) {
   if (!raffle || raffle.status === 'drawn') return false;
   await db.transaction(async (tx) => {
     await tx.delete(raffleTicketGrants).where(eq(raffleTicketGrants.id, grantId));
-    if (raffle.status === 'closed') await adjustSnapshot(tx, raffle.id, g.userId, g.source === 'stream' ? 'stream' : 'manual', -g.tickets);
+    if (raffle.status === 'closed') await adjustSnapshot(tx, raffle.id, g.userId, g.source === 'stream' || g.source === 'referral' ? g.source : 'manual', -g.tickets);
   });
   await audit(actorId, 'raffle.tickets_undo', 'raffle', g.raffleId, g, null);
   return true;

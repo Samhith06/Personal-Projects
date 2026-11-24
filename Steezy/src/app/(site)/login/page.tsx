@@ -29,8 +29,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <span className="kicker">Log in</span>
       <h1 className="page__title">Sign in to SteezySpins</h1>
       <p className="meta" style={{ fontSize: 15 }}>
-        Use Discord or Telegram. We only read your name and avatar. Already have an account? Use the one you signed up with, then
-        link the other from your profile.
+        Use Discord or Telegram. We only read your name and avatar. Already have an account? Log in with the one you signed up
+        with, then link the other from My profile — logging in with the other one here makes a second, separate account.
       </p>
       {error ? <p className="notice notice--danger">{ERRORS[error] ?? 'Something went wrong. Please try again.'}</p> : null}
       <div className="stack" style={{ gap: 14, alignItems: 'flex-start' }}>

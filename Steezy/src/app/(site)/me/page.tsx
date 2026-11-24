@@ -19,8 +19,8 @@ const ROOBET_STATUS = {
   rejected: { label: 'Rejected', cls: 'tag tag--danger' },
 } as const;
 
-export default async function MePage({ searchParams }: { searchParams: Promise<{ saved?: string; kick?: string; telegram?: string; roobet?: string; error?: string }> }) {
-  const { saved, kick, telegram, roobet: roobetParam, error } = await searchParams;
+export default async function MePage({ searchParams }: { searchParams: Promise<{ saved?: string; kick?: string; discord?: string; telegram?: string; roobet?: string; error?: string }> }) {
+  const { saved, kick, discord, telegram, roobet: roobetParam, error } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect('/login?returnTo=/me');
 
@@ -83,6 +83,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
       <section className="card stack" id="accounts">
         <span className="kicker">Linked accounts</span>
         {kick === 'linked' ? <p className="notice notice--ok">Kick account linked.</p> : null}
+        {discord === 'linked' ? <p className="notice notice--ok">Discord linked. You can now log in with either account.</p> : null}
         {telegram === 'linked' ? <p className="notice notice--ok">Telegram linked. You can now log in with either account.</p> : null}
         {roobetParam === 'submitted' ? <p className="notice notice--ok">Roobet username submitted. An admin will review it soon.</p> : null}
         {roobetParam === 'approved' ? <p className="notice notice--ok">Roobet username found under code STZY and approved.</p> : null}
@@ -96,6 +97,17 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
             </div>
             <span className="tag tag--accent">Connected</span>
           </div>
+        ) : features.discordAuth ? (
+          <div className="account-row">
+            <span className="account-mark account-mark--discord">D</span>
+            <div className="account-row__body">
+              <div className="account-row__name">Discord</div>
+              <div className="meta">Link it to log in with Discord too — don’t log in with Discord separately, or you’ll get a second account</div>
+            </div>
+            <a className="btn btn--primary" href="/api/auth/discord?link=1">
+              Link Discord
+            </a>
+          </div>
         ) : null}
         {user.telegramId || telegramLinkUrl ? (
           <div className="account-row">
@@ -103,7 +115,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
             <div className="account-row__body">
               <div className="account-row__name">Telegram</div>
               <div className="meta">
-                {user.telegramId ? `${user.telegramUsername ? `@${user.telegramUsername}` : user.telegramName} · login account` : 'Link it to log in with Telegram too'}
+                {user.telegramId ? `${user.telegramUsername ? `@${user.telegramUsername}` : user.telegramName} · login account` : 'Link it to log in with Telegram too — don’t log in with Telegram separately, or you’ll get a second account'}
               </div>
             </div>
             {user.telegramId ? (

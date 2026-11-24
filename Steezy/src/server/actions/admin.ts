@@ -17,6 +17,7 @@ import { leaderboardResults, leaderboards, milestoneClaims, milestones, roobetLi
 import { requireRole } from '@/server/auth/session';
 import { findRoobetCandidate } from '@/server/services/admin';
 import { audit } from '@/server/services/audit';
+import { findMemberByLogin, mergeMembers } from '@/server/services/merge';
 import { freezeLeaderboard, getLeaderboard } from '@/server/services/leaderboards';
 import { postStandings } from '@/server/services/leaderboard-announce';
 
@@ -128,6 +129,29 @@ export async function setReferredBy(fd: FormData): Promise<{ error?: string }> {
   await audit(staff.id, 'member.referred_by', 'user', userId, before, { referredBy });
   revalidatePath('/admin/members');
   return {};
+}
+
+/**
+ * Merge two accounts that are one person (signed in once with Discord, once with
+ * Telegram). Either by ids (the "possible duplicates" list) or by login names.
+ */
+export async function mergeAccounts(fd: FormData): Promise<void> {
+  const staff = await requireRole('admin');
+  let keepId = str(fd, 'keepId');
+  let dropId = str(fd, 'dropId');
+  if (!keepId || !dropId) {
+    const [keep, drop] = await Promise.all([findMemberByLogin(str(fd, 'keepName')), findMemberByLogin(str(fd, 'dropName'))]);
+    if ('error' in keep) back('/admin/members', { error: keep.error });
+    if ('error' in drop) back('/admin/members', { error: drop.error });
+    keepId = (keep as { id: string }).id;
+    dropId = (drop as { id: string }).id;
+  }
+  const [before] = await db.select().from(users).where(eq(users.id, dropId)).limit(1);
+  const result = await mergeMembers(keepId, dropId);
+  if (!result.ok) back('/admin/members', { error: result.error });
+  await audit(staff.id, 'member.merge', 'user', keepId, before ?? null, { mergedFrom: dropId });
+  revalidatePath('/admin/members');
+  back('/admin/members', { ok: `Merged into ${(result as { name: string }).name}. They can now log in with either account.` });
 }
 
 /* --------------------------------------------------------------- Leaderboards */

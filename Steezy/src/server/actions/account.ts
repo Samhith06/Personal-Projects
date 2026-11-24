@@ -1,6 +1,6 @@
 'use server';
 
-import { eq } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { db } from '@/server/db';
@@ -53,6 +53,21 @@ export async function submitRoobetUsername(formData: FormData): Promise<void> {
   const [existing] = await db.select().from(roobetLinks).where(eq(roobetLinks.userId, user.id)).limit(1);
   if (existing?.status === 'approved') redirect(`${page}?error=Your%20Roobet%20username%20is%20already%20approved%20and%20locked.`);
 
+  // Already approved on another SteezySpins account: almost always the same person who signed in the other way
+  // (Discord vs Telegram) and got a second account. Send them back to the first one instead of a second claim.
+  const [holder] = await db
+    .select({ userId: roobetLinks.userId })
+    .from(roobetLinks)
+    .where(
+      and(
+        sql`lower(${roobetLinks.requestedUsername}) = lower(${parsed.data})`,
+        eq(roobetLinks.status, 'approved'),
+        ne(roobetLinks.userId, user.id),
+      ),
+    )
+    .limit(1);
+  if (holder) redirect(`${page}?error=${encodeURIComponent(ROOBET_TAKEN)}`);
+
   const now = new Date();
   await db
     .insert(roobetLinks)
@@ -65,6 +80,9 @@ export async function submitRoobetUsername(formData: FormData): Promise<void> {
   const approved = await autoApproveRoobet(user.id).catch(() => false);
   redirect(`${page}?roobet=${approved ? 'approved' : 'submitted'}`);
 }
+
+const ROOBET_TAKEN =
+  'That Roobet username is already linked to another SteezySpins account. If that’s you, log out, log in the way you did the first time (Discord or Telegram), then link this login from My profile. Or ask a mod to merge the two accounts.';
 
 /** A member types the referral code of whoever sent them (only in their first days on the site). */
 export async function addReferralCode(formData: FormData): Promise<void> {

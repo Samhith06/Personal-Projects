@@ -1,10 +1,11 @@
 /**
- * Discord OAuth2 — the only way into a SteezySpins account.
+ * Discord OAuth2 — one of the two ways into a SteezySpins account (Telegram is the other).
  *
  * Scope: `identify`. We keep the id, username and avatar hash and throw the
  * access token away.
  */
 import 'server-only';
+import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { users } from '@/server/db/schema';
 import { env, siteUrl } from '@/lib/env';
@@ -27,7 +28,7 @@ export function discordAuthorizeUrl(state: string) {
   return url.toString();
 }
 
-type DiscordProfile = { id: string; username: string; global_name: string | null; avatar: string | null };
+export type DiscordProfile = { id: string; username: string; global_name: string | null; avatar: string | null };
 
 export async function exchangeDiscordCode(code: string): Promise<DiscordProfile> {
   const tokenRes = await fetch(TOKEN, {
@@ -79,3 +80,25 @@ export async function upsertDiscordUser(profile: DiscordProfile) {
   return row.id;
 }
 
+
+/**
+ * Attach Discord to the signed-in account (a Telegram-only member linking it from
+ * /me), so either login opens the same account. Discord then decides the role.
+ * Returns false when that Discord already has its own account.
+ */
+export async function linkDiscord(userId: string, profile: DiscordProfile) {
+  const [owner] = await db.select({ id: users.id }).from(users).where(eq(users.discordId, profile.id)).limit(1);
+  if (owner && owner.id !== userId) return false;
+  await db
+    .update(users)
+    .set({
+      discordId: profile.id,
+      discordUsername: profile.username,
+      discordGlobalName: profile.global_name,
+      discordAvatar: profile.avatar,
+      role: roleForDiscordId(profile.id),
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId));
+  return true;
+}

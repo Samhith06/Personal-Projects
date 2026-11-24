@@ -61,7 +61,8 @@ export async function saveRaffle(fd: FormData): Promise<void> {
     name: str(fd, 'name'),
     startDay: str(fd, 'startDay'),
     endDay: str(fd, 'endDay'),
-    metric: str(fd, 'metric') || 'wagered',
+    // Raffles always count weighted wager (Roobet's own figure: low-edge games count for less).
+    metric: 'weighted',
     usdPerTicket: str(fd, 'usdPerTicket'),
     maxTicketsPerUser: str(fd, 'maxTicketsPerUser') || '0',
     prizes: String(fd.get('prizes') ?? ''),
@@ -238,11 +239,11 @@ const grantForm = z.object({
   raffleId: z.string().uuid(),
   member: z.string().trim().min(1, 'Type a member name'),
   tickets: z.coerce.number().int().refine((n) => n !== 0, 'Tickets can’t be 0').refine((n) => Math.abs(n) <= 1000, 'At most 1,000 at once'),
-  source: z.enum(['stream', 'manual']),
+  source: z.enum(['stream', 'referral', 'manual']),
   reason: z.string().trim().min(2, 'Say why (it’s shown in the member’s ticket history)').max(120),
 });
 
-/** Give or remove tickets by hand (stream giveaways won off-site, corrections). */
+/** Give or remove tickets by hand (referral claims, stream giveaways won off-site, corrections). */
 export async function giveRaffleTickets(fd: FormData): Promise<void> {
   const staff = await requireRole('mod');
   const raffleId = str(fd, 'raffleId');
