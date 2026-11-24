@@ -5,11 +5,14 @@ import { formatPrizes } from '@/lib/prizes';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-export function RaffleForm({ raffle }: { raffle?: Raffle }) {
+/** Starting values for a new raffle (e.g. the Christmas one), so staff only check and press Create. */
+export type RafflePreset = { name: string; start: Date; end: Date; prizes: string[]; slug: string; referralTickets: boolean };
+
+export function RaffleForm({ raffle, preset }: { raffle?: Raffle; preset?: RafflePreset }) {
   const now = new Date();
-  const start = raffle?.startsAt ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = raffle?.endsAt ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
-  const name = raffle?.name ?? `${start.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })} wager raffle`;
+  const start = raffle?.startsAt ?? preset?.start ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = raffle?.endsAt ?? preset?.end ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
+  const name = raffle?.name ?? preset?.name ?? `${start.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })} wager raffle`;
   return (
     <form action={saveRaffle} className="stack" style={{ gap: 14 }}>
       {raffle ? <input type="hidden" name="id" value={raffle.id} /> : null}
@@ -37,7 +40,7 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
           </div>
           <div className="field">
             <label htmlFor="r-slug">Own page (optional), e.g. christmas</label>
-            <input id="r-slug" name="slug" className="input" placeholder="christmas" defaultValue={raffle?.slug ?? ''} />
+            <input id="r-slug" name="slug" className="input" placeholder="christmas" defaultValue={raffle?.slug ?? preset?.slug ?? ''} />
           </div>
         </div>
         <div className="field">
@@ -47,12 +50,12 @@ export function RaffleForm({ raffle }: { raffle?: Raffle }) {
             name="prizes"
             className="input"
             rows={5}
-            defaultValue={raffle ? formatPrizes(raffle.prizes, raffle.prizeLabels) : ['500', '250', '100', '50', '50'].join('\n')}
+            defaultValue={raffle ? formatPrizes(raffle.prizes, raffle.prizeLabels) : (preset?.prizes ?? ['500', '250', '100', '50', '50']).join('\n')}
             required
           />
         </div>
         <label className="check">
-          <input type="checkbox" name="referralTickets" defaultChecked={raffle?.referralTickets ?? false} />
+          <input type="checkbox" name="referralTickets" defaultChecked={raffle?.referralTickets ?? preset?.referralTickets ?? false} />
           Referrals: members get a referral link and see what each friend is worth. Staff add the referral tickets by hand when a member claims them
         </label>
         <p className="meta" style={{ margin: 0 }}>
