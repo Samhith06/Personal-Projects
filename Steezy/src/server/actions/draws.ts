@@ -144,7 +144,6 @@ const giveawayForm = z.object({
   kickLinked: z.boolean(),
   roobetApproved: z.boolean(),
   minDiscordAgeDays: z.coerce.number().int().min(0),
-  minWatchHours: z.coerce.number().min(0),
 });
 
 export async function saveGiveaway(fd: FormData): Promise<void> {
@@ -164,7 +163,6 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
     kickLinked: fd.get('kickLinked') === 'on',
     roobetApproved: fd.get('roobetApproved') === 'on',
     minDiscordAgeDays: str(fd, 'minDiscordAgeDays') || '0',
-    minWatchHours: str(fd, 'minWatchHours') || '0',
   });
   if (!parsed.success) back(path, { error: parsed.error.issues[0].message });
   const v = parsed.data;
@@ -189,7 +187,6 @@ export async function saveGiveaway(fd: FormData): Promise<void> {
       kickLinked: v.kickLinked,
       roobetApproved: v.roobetApproved,
       minDiscordAgeDays: v.minDiscordAgeDays || undefined,
-      minWatchMinutes: v.minWatchHours ? Math.round(v.minWatchHours * 60) : undefined,
     },
   };
 

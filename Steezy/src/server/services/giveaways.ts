@@ -13,7 +13,6 @@ import { db } from '@/server/db';
 import { giveawayEntries, giveaways, giveawayWinners, users } from '@/server/db/schema';
 import { drawWinners, hashSeed, newSeed } from '@/lib/fair';
 import { discordAccountCreatedAt } from '@/lib/discord';
-import { watchTotals } from '@/server/kick/watchtime';
 import { audit } from './audit';
 import { getRaffle, grantTickets } from './raffles';
 import { personFields, publicName } from './people';
@@ -25,7 +24,6 @@ export type Eligibility = {
   kickLinked?: boolean;
   roobetApproved?: boolean;
   minDiscordAgeDays?: number;
-  minWatchMinutes?: number;
 };
 
 export async function getGiveaway(id: string) {
@@ -60,7 +58,6 @@ export function describeEligibility(e: Eligibility) {
   if (e.kickLinked) rules.push('Kick account linked');
   if (e.roobetApproved) rules.push('Roobet username approved');
   if (e.minDiscordAgeDays) rules.push(`Discord account (or SteezySpins account, for Telegram logins) older than ${e.minDiscordAgeDays} days`);
-  if (e.minWatchMinutes) rules.push(`At least ${Math.round(e.minWatchMinutes / 60)}h watch time`);
   return rules.length ? rules : ['Open to every member'];
 }
 
@@ -80,10 +77,6 @@ export async function eligibilityProblems(g: Giveaway, userId: string) {
     if (days < e.minDiscordAgeDays) {
       problems.push(`Your ${user.discordId ? 'Discord' : 'SteezySpins'} account must be older than ${e.minDiscordAgeDays} days`);
     }
-  }
-  if (e.minWatchMinutes) {
-    const t = await watchTotals(userId);
-    if (t.minutes < e.minWatchMinutes) problems.push(`You need ${Math.round(e.minWatchMinutes / 60)}h of watch time`);
   }
   return problems;
 }

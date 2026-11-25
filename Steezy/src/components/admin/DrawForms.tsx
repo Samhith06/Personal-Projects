@@ -143,10 +143,6 @@ export function GiveawayForm({ giveaway, raffles = [] }: { giveaway?: Giveaway; 
             <label htmlFor="g-age">Min Discord account age (days)</label>
             <input id="g-age" name="minDiscordAgeDays" type="number" min="0" className="input" defaultValue={e.minDiscordAgeDays ?? 0} />
           </div>
-          <div className="field">
-            <label htmlFor="g-watch">Min watch time (hours)</label>
-            <input id="g-watch" name="minWatchHours" type="number" min="0" step="0.5" className="input" defaultValue={e.minWatchMinutes ? e.minWatchMinutes / 60 : 0} />
-          </div>
         </div>
         <label className="check">
           <input type="checkbox" name="kickLinked" defaultChecked={e.kickLinked ?? false} />

@@ -493,7 +493,7 @@ export const giveaways = pgTable('giveaways', {
   id: uuid('id').primaryKey().defaultRandom(),
   title: text('title').notNull(),
   prize: text('prize').notNull(),
-  /** e.g. `{ "kickLinked": true, "roobetApproved": false, "minDiscordAgeDays": 7, "minWatchMinutes": 0 }` */
+  /** e.g. `{ "kickLinked": true, "roobetApproved": false, "minDiscordAgeDays": 7 }` */
   eligibility: jsonb('eligibility').notNull().default(sql`'{}'::jsonb`),
   /** Chat keyword that enters, e.g. `!join`. Null = site button only. */
   entryKeyword: text('entry_keyword'),
