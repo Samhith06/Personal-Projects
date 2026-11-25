@@ -5,11 +5,16 @@
  */
 import { handleJoinCommand } from '@/server/services/giveaways';
 import { handleVerifyCommand } from './chat-verification';
-import { parseCommand, replyFor, takeCooldown } from './commands';
+import { joinReply } from '@/lib/join-reply';
+import { linkUrl, parseCommand, replyFor, takeCooldown } from './commands';
 import { sendChat, type SendChat } from './bot';
 import { handleHuntCommand, type HuntCommandOutcome } from './hunt-commands';
 import { openSession } from './sessions';
 import { recordChat, type ChatEvent } from './watchtime';
+
+/** A viewer hears why their `!join` failed at most once a minute; the bot posts at most one such reply a second. */
+const JOIN_USER_COOLDOWN_MS = 60_000;
+const JOIN_GLOBAL_COOLDOWN_MS = 1_000;
 
 export type ChatOutcome = {
   verified: boolean;
@@ -35,9 +40,21 @@ export async function handleChatEvent(msg: ChatEvent, broadcasterUserId: string,
     outcome.counted = recorded.counted;
   }
 
-  // `!join` (or a giveaway's own keyword) — silent: the overlay shows who joined, so chat isn't flooded with replies.
+  // `!join` (or a giveaway's own keyword). Getting in is silent (the overlay shows it); a join that
+  // didn't work gets a short reply saying why, at most once a minute per viewer.
   const joins = await handleJoinCommand(msg.senderId, msg.content);
   outcome.joined = joins.some((j) => j.result === 'entered');
+  const keyword = msg.content.trim().split(/\s+/)[0].toLowerCase();
+  const joinText = joinReply(joins, linkUrl(), keyword, msg.at);
+  if (joinText && takeCooldown('join', msg.senderId, Date.now(), JOIN_USER_COOLDOWN_MS, JOIN_GLOBAL_COOLDOWN_MS)) {
+    outcome.reply = `@${msg.senderUsername} ${joinText}`;
+    try {
+      await send({ broadcasterUserId, content: outcome.reply, replyToMessageId: msg.messageId });
+    } catch (error) {
+      // A failed reply mustn't make Kick redeliver the message; the entry itself is already decided.
+      console.warn('[kick-chat] giveaway join reply failed', error);
+    }
+  }
   // `!sr Sweet Bonanza` (tournament first, else the hunt) and `!gtb 4200` — silent too; the overlays show them.
   outcome.huntCommand = await handleHuntCommand(msg);
   if (outcome.huntCommand) return outcome;

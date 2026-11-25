@@ -30,17 +30,23 @@ const g = globalThis as unknown as { steezyCooldowns?: Map<string, number> };
 const cooldowns = (g.steezyCooldowns ??= new Map());
 
 /** True (and the cooldown is started) when this use may be answered. */
-export function takeCooldown(command: Command, kickUserId: string, now = Date.now()) {
+export function takeCooldown(
+  command: Command | 'join',
+  kickUserId: string,
+  now = Date.now(),
+  userMs = USER_COOLDOWN_MS,
+  globalMs = GLOBAL_COOLDOWN_MS,
+) {
   const userKey = `${command}:${kickUserId}`;
   const globalKey = `${command}:*`;
   if ((cooldowns.get(userKey) ?? 0) > now || (cooldowns.get(globalKey) ?? 0) > now) return false;
-  cooldowns.set(userKey, now + USER_COOLDOWN_MS);
-  cooldowns.set(globalKey, now + GLOBAL_COOLDOWN_MS);
+  cooldowns.set(userKey, now + userMs);
+  cooldowns.set(globalKey, now + globalMs);
   if (cooldowns.size > 5000) for (const [k, until] of cooldowns) if (until <= now) cooldowns.delete(k);
   return true;
 }
 
-const linkUrl = () => `${(process.env.APP_URL?.trim() || 'http://localhost:3000').replace(/\/$/, '')}/me/link`;
+export const linkUrl = () => `${(process.env.APP_URL?.trim() || 'http://localhost:3000').replace(/\/$/, '')}/me/link`;
 
 /** The reply text for a command, without the @mention. */
 export async function replyFor(command: Command, kickUserId: string): Promise<string> {

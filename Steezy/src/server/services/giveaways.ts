@@ -99,16 +99,39 @@ export async function enterGiveaway(giveawayId: string, userId: string, source: 
   return { result: inserted.length ? 'entered' : 'already' };
 }
 
-/** Chat: `!join` (or the giveaway's own keyword) from a linked Kick account enters every matching open giveaway. */
-export async function handleJoinCommand(kickUserId: string, content: string) {
+export type ChatJoinResult =
+  | EnterResult
+  | { result: 'not_linked' }
+  /** The keyword matches a giveaway still in its "starts in" countdown. */
+  | { result: 'not_open_yet'; opensAt: Date | null };
+
+/**
+ * Chat: `!join` (or the giveaway's own keyword) from a linked Kick account enters every matching open giveaway.
+ * Also reports why it didn't work (Kick not linked, countdown still running, entries closed, rules not met),
+ * so chat can tell the viewer instead of dropping it silently. Empty = the message wasn't a giveaway keyword.
+ */
+export async function handleJoinCommand(kickUserId: string, content: string): Promise<ChatJoinResult[]> {
   const word = content.trim().split(/\s+/)[0]?.toLowerCase();
   if (!word?.startsWith('!')) return [];
-  const open = await db.select().from(giveaways).where(eq(giveaways.status, 'open'));
-  const matching = open.filter((g) => g.entryKeyword && g.entryKeyword.toLowerCase() === word);
+  const live = await db
+    .select()
+    .from(giveaways)
+    .where(inArray(giveaways.status, ['open', 'scheduled', 'closed']));
+  const matching = live.filter((g) => g.entryKeyword && g.entryKeyword.toLowerCase() === word);
   if (!matching.length) return [];
+
+  const open = matching.filter((g) => g.status === 'open');
+  if (!open.length) {
+    const upcoming = matching
+      .filter((g) => g.status === 'scheduled')
+      .sort((a, b) => (a.opensAt?.getTime() ?? Infinity) - (b.opensAt?.getTime() ?? Infinity));
+    if (upcoming.length) return [{ result: 'not_open_yet', opensAt: upcoming[0].opensAt }];
+    return [{ result: 'closed' }];
+  }
+
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.kickUserId, kickUserId)).limit(1);
-  if (!user) return matching.map(() => ({ result: 'ineligible' as const, problems: ['Link your Kick account'] }));
-  return Promise.all(matching.map((g) => enterGiveaway(g.id, user.id, 'chat')));
+  if (!user) return [{ result: 'not_linked' }];
+  return Promise.all(open.map((g) => enterGiveaway(g.id, user.id, 'chat')));
 }
 
 export async function entryCount(giveawayId: string) {
