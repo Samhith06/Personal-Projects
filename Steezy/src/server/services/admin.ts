@@ -204,6 +204,8 @@ export async function unpaidLeaderboardPrizes() {
       prize: leaderboardResults.prize,
       memberName: accountNameSql(),
       roobetUsername: roobetLinks.requestedUsername,
+      /** The player's real Roobet name from the wager sync (for winners who never linked an account). */
+      playerName: sql<string | null>`(select ${roobetDailyWager.username} from ${roobetDailyWager} where ${roobetDailyWager.roobetUid} = ${leaderboardResults.roobetUid} order by ${roobetDailyWager.day} desc limit 1)`,
     })
     .from(leaderboardResults)
     .innerJoin(leaderboards, eq(leaderboards.id, leaderboardResults.leaderboardId))

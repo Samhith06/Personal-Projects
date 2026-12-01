@@ -9,7 +9,7 @@
  * whether or not they linked an account here. Members still see their own
  * place through "your rank".
  */
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { leaderboardResults, leaderboards, roobetDailyWager } from '@/server/db/schema';
 import { maskName } from '@/lib/format';
@@ -117,6 +117,58 @@ export async function getStandings(board: Leaderboard): Promise<Standing[]> {
     }));
   }
   return computeStandings(board);
+}
+
+/**
+ * Staff only: each player's real Roobet username (the latest one the sync saw),
+ * keyed by Roobet uid. Never pass these to public pages; they show masked names.
+ */
+export async function roobetNames(uids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(uids)];
+  if (!unique.length) return new Map();
+  const rows = await db
+    .selectDistinctOn([roobetDailyWager.roobetUid], { uid: roobetDailyWager.roobetUid, username: roobetDailyWager.username })
+    .from(roobetDailyWager)
+    .where(inArray(roobetDailyWager.roobetUid, unique))
+    .orderBy(roobetDailyWager.roobetUid, desc(roobetDailyWager.day));
+  return new Map(rows.map((r) => [r.uid, r.username]));
+}
+
+export type PastWinner = {
+  rank: number;
+  roobetUid: string;
+  /** Real Roobet username (staff only); falls back to the masked name if the player has no wager rows left. */
+  roobetName: string;
+  wagered: number;
+  prize: number;
+  paidAt: Date | null;
+  deniedAt: Date | null;
+};
+
+/** Staff only: the prize winners of the given frozen/published boards, with real Roobet names, by board id. */
+export async function pastWinners(boardIds: string[]): Promise<Map<string, PastWinner[]>> {
+  const out = new Map<string, PastWinner[]>();
+  if (!boardIds.length) return out;
+  const rows = await db
+    .select()
+    .from(leaderboardResults)
+    .where(and(inArray(leaderboardResults.leaderboardId, boardIds), gt(leaderboardResults.prize, 0)))
+    .orderBy(asc(leaderboardResults.rank));
+  const names = await roobetNames(rows.map((r) => r.roobetUid));
+  for (const r of rows) {
+    const list = out.get(r.leaderboardId) ?? [];
+    list.push({
+      rank: r.rank,
+      roobetUid: r.roobetUid,
+      roobetName: names.get(r.roobetUid) ?? r.displayName,
+      wagered: r.wagered,
+      prize: r.prize,
+      paidAt: r.paidAt,
+      deniedAt: r.deniedAt,
+    });
+    out.set(r.leaderboardId, list);
+  }
+  return out;
 }
 
 /** Lock in the final standings. Idempotent: a frozen board keeps its first results. */

@@ -5,7 +5,7 @@ import { getCurrentUser, hasRole } from '@/server/auth/session';
 import { getBotAccount } from '@/server/kick/bot';
 import { lastSession } from '@/server/kick/sessions';
 import { overviewStats, queueCounts } from '@/server/services/admin';
-import { currentLeaderboard, getStandings } from '@/server/services/leaderboards';
+import { currentLeaderboard, getStandings, roobetNames } from '@/server/services/leaderboards';
 import { syncStatus } from '@/server/services/sync-status';
 import { formatAgo, formatCountdown, formatUsd } from '@/lib/format';
 
@@ -21,6 +21,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Fl
     getCurrentUser(),
   ]);
   const top = board ? (await getStandings(board)).slice(0, 5) : [];
+  const topNames = await roobetNames(top.map((s) => s.roobetUid));
 
   const kpis = [
     { label: 'Waiting on you', value: String(counts.approvals + counts.payouts), sub: `${counts.approvals} approvals · ${counts.payouts} payouts`, tone: counts.approvals + counts.payouts ? 'warn' : '' },
@@ -71,7 +72,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Fl
                 <span className="meta num" style={{ display: 'inline-block', width: 24 }}>
                   {s.rank}
                 </span>
-                {s.displayName}
+                {topNames.get(s.roobetUid) ?? s.displayName}
               </span>
               <span className="num">{formatUsd(s.wagered)}</span>
             </div>

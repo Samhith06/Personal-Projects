@@ -73,7 +73,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Flas
                     Tip to Roobet <b>{p.roobetUsername}</b> (member {p.memberName})
                   </>
                 ) : (
-                  <>Not linked to a member — shown as {p.displayName}, uid {p.roobetUid.slice(0, 8)}…</>
+                  <>
+                    Tip to Roobet <b>{p.playerName ?? p.displayName}</b> (not linked to a member · uid {p.roobetUid.slice(0, 8)}…)
+                  </>
                 )}
               </div>
             </div>

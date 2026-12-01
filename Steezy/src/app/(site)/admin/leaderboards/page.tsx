@@ -5,7 +5,7 @@ import { DoublePointsPanel } from '@/components/admin/DoublePointsPanel';
 import { Flash, type FlashParams } from '@/components/admin/Flash';
 import { LeaderboardForm } from '@/components/admin/LeaderboardForm';
 import { deleteLeaderboard, postStandingsNow } from '@/server/actions/admin';
-import { listLeaderboards } from '@/server/services/leaderboards';
+import { listLeaderboards, pastWinners } from '@/server/services/leaderboards';
 import { formatUsd } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Leaderboards' };
@@ -26,6 +26,7 @@ const deleteWarning = (name: string, status: string) =>
 export default async function LeaderboardsAdmin({ searchParams }: { searchParams: FlashParams }) {
   const flash = await searchParams;
   const boards = await listLeaderboards();
+  const winners = await pastWinners(boards.filter((b) => b.status === 'frozen' || b.status === 'published').map((b) => b.id));
   const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   return (
@@ -67,6 +68,23 @@ export default async function LeaderboardsAdmin({ searchParams }: { searchParams
               <div className="meta">
                 {fmt(b.startsAt)} – {fmt(b.endsAt)} · {formatUsd(b.prizes.reduce((a, c) => a + c, 0))} pool · {b.metric}
               </div>
+              {winners.get(b.id)?.length ? (
+                <ol style={{ margin: '6px 0 0', paddingLeft: 0, listStyle: 'none', fontSize: 14 }}>
+                  {winners.get(b.id)!.map((w) => (
+                    <li key={w.rank} className="row" style={{ gap: 8 }}>
+                      <span className="meta num" style={{ width: 24 }}>
+                        {w.rank}
+                      </span>
+                      <span style={{ fontWeight: 500 }}>{w.roobetName}</span>
+                      <span className="meta num">{formatUsd(w.wagered)}</span>
+                      <span className="num" style={{ color: 'var(--color-accent)' }}>
+                        {formatUsd(w.prize)}
+                      </span>
+                      <span className="meta">{w.deniedAt ? 'denied' : w.paidAt ? 'paid' : 'unpaid'}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
             </div>
             <span className={STATUS_TAG[b.status] ?? 'tag tag--neutral'}>{b.status}</span>
             <form action={deleteLeaderboard}>

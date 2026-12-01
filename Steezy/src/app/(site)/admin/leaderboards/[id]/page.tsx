@@ -5,7 +5,7 @@ import { Flash } from '@/components/admin/Flash';
 import { LeaderboardForm } from '@/components/admin/LeaderboardForm';
 import { deleteLeaderboard, setLeaderboardStatus } from '@/server/actions/admin';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { getLeaderboard, getStandings } from '@/server/services/leaderboards';
+import { getLeaderboard, getStandings, roobetNames } from '@/server/services/leaderboards';
 import { formatUsd } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Edit leaderboard' };
@@ -33,7 +33,8 @@ export default async function EditLeaderboard({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const board = await getLeaderboard(id);
   if (!board) notFound();
-  const standings = await getStandings(board);
+  const standings = (await getStandings(board)).slice(0, 100);
+  const names = await roobetNames(standings.map((s) => s.roobetUid));
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -70,6 +71,7 @@ export default async function EditLeaderboard({
             <thead>
               <tr>
                 <th>#</th>
+                <th>Roobet name</th>
                 <th>Shown as</th>
                 <th>Member</th>
                 <th style={{ textAlign: 'right' }}>Wagered</th>
@@ -78,10 +80,11 @@ export default async function EditLeaderboard({
               </tr>
             </thead>
             <tbody>
-              {standings.slice(0, 100).map((s) => (
+              {standings.map((s) => (
                 <tr key={s.rank}>
                   <td className="meta num">{s.rank}</td>
-                  <td>{s.displayName}</td>
+                  <td style={{ fontWeight: 500 }}>{names.get(s.roobetUid) ?? '—'}</td>
+                  <td className="meta">{s.displayName}</td>
                   <td className="meta">{s.userId ? 'linked' : '—'}</td>
                   <td className="num" style={{ textAlign: 'right' }}>
                     {formatUsd(s.wagered)}
