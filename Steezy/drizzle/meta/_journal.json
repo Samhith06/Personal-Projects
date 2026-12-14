@@ -120,6 +120,13 @@
       "when": 1795107234137,
       "tag": "0016_giveaway_wait",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797262955618,
+      "tag": "0017_packdraw_leaderboard",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { Flash, type FlashParams } from '@/components/admin/Flash';
 import { LeaderboardForm } from '@/components/admin/LeaderboardForm';
 import { deleteLeaderboard, postStandingsNow } from '@/server/actions/admin';
 import { listLeaderboards, pastWinners } from '@/server/services/leaderboards';
+import { siteName } from '@/lib/leaderboard-sites';
 import { formatUsd } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Leaderboards' };
@@ -42,7 +43,7 @@ export default async function LeaderboardsAdmin({ searchParams }: { searchParams
 
       <section className="card row" style={{ justifyContent: 'space-between' }}>
         <span className="meta" style={{ flex: '1 1 300px' }}>
-          The live board&apos;s top places go to the Discord #leaderboard channel once a day. Post them now as well:
+          The live Roobet board&apos;s top places go to the Discord #leaderboard channel once a day. Post them now as well:
         </span>
         <form action={postStandingsNow}>
           <button className="btn btn--secondary" type="submit">
@@ -66,7 +67,7 @@ export default async function LeaderboardsAdmin({ searchParams }: { searchParams
                 {b.name}
               </Link>
               <div className="meta">
-                {fmt(b.startsAt)} – {fmt(b.endsAt)} · {formatUsd(b.prizes.reduce((a, c) => a + c, 0))} pool · {b.metric}
+                {siteName(b.site)} · {fmt(b.startsAt)} – {fmt(b.endsAt)} · {formatUsd(b.prizes.reduce((a, c) => a + c, 0))} pool · {b.metric}
               </div>
               {winners.get(b.id)?.length ? (
                 <ol style={{ margin: '6px 0 0', paddingLeft: 0, listStyle: 'none', fontSize: 14 }}>
@@ -75,7 +76,7 @@ export default async function LeaderboardsAdmin({ searchParams }: { searchParams
                       <span className="meta num" style={{ width: 24 }}>
                         {w.rank}
                       </span>
-                      <span style={{ fontWeight: 500 }}>{w.roobetName}</span>
+                      <span style={{ fontWeight: 500 }}>{w.playerName}</span>
                       <span className="meta num">{formatUsd(w.wagered)}</span>
                       <span className="num" style={{ color: 'var(--color-accent)' }}>
                         {formatUsd(w.prize)}

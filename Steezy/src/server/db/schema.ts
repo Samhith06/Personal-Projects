@@ -267,6 +267,8 @@ export const userBadges = pgTable(
 export const leaderboards = pgTable('leaderboards', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  /** 'roobet' | 'packdraw': whose wagers it counts. One live board per site is shown at a time. */
+  site: text('site').notNull().default('roobet'),
   startsAt: ts('starts_at').notNull(),
   endsAt: ts('ends_at').notNull(),
   /** 'wagered' | 'weighted' (default: Roobet's weighted wager, so low-edge games count less) */
@@ -280,6 +282,24 @@ export const leaderboards = pgTable('leaderboards', {
   createdAt: createdAt(),
 });
 
+/**
+ * Each Packdraw player's wager in a board's window, replaced on every sync.
+ * Kept per board because Packdraw's API totals an exact window.
+ */
+export const packdrawWagers = pgTable(
+  'packdraw_wagers',
+  {
+    leaderboardId: uuid('leaderboard_id')
+      .notNull()
+      .references(() => leaderboards.id, { onDelete: 'cascade' }),
+    packdrawUid: text('packdraw_uid').notNull(),
+    username: text('username').notNull(),
+    wagered: money('wagered').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.leaderboardId, t.packdrawUid] })],
+);
+
 /** Final standings, written when a board is frozen. */
 export const leaderboardResults = pgTable(
   'leaderboard_results',
@@ -288,6 +308,7 @@ export const leaderboardResults = pgTable(
       .notNull()
       .references(() => leaderboards.id, { onDelete: 'cascade' }),
     rank: integer('rank').notNull(),
+    /** The player's id on the board's site (a Packdraw id on Packdraw boards). */
     roobetUid: text('roobet_uid').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     displayName: text('display_name').notNull(),

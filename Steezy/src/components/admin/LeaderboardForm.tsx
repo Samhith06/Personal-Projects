@@ -1,5 +1,6 @@
 import { saveLeaderboard } from '@/server/actions/admin';
 import type { Leaderboard } from '@/server/services/leaderboards';
+import { LEADERBOARD_SITES, SITE_NAMES } from '@/lib/leaderboard-sites';
 import { PrizeTable } from './PrizeTable';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -25,6 +26,16 @@ export function LeaderboardForm({ board }: { board?: Leaderboard }) {
             <input id="lb-name" name="name" className="input" defaultValue={board?.name ?? month.name} required />
           </div>
           <div className="field">
+            <label htmlFor="lb-site">Site</label>
+            <select id="lb-site" name="site" className="input" defaultValue={board?.site ?? 'roobet'}>
+              {LEADERBOARD_SITES.map((s) => (
+                <option key={s} value={s}>
+                  {SITE_NAMES[s]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
             <label htmlFor="lb-start">Start (UTC day)</label>
             <input id="lb-start" name="startDay" type="date" className="input" defaultValue={day(board?.startsAt ?? month.start)} required />
           </div>
@@ -33,7 +44,7 @@ export function LeaderboardForm({ board }: { board?: Leaderboard }) {
             <input id="lb-end" name="endDay" type="date" className="input" defaultValue={day(board?.endsAt ?? month.end)} required />
           </div>
           <div className="field">
-            <label htmlFor="lb-metric">Rank by</label>
+            <label htmlFor="lb-metric">Rank by (Packdraw: always total)</label>
             <select id="lb-metric" name="metric" className="input" defaultValue={board?.metric ?? 'weighted'}>
               <option value="wagered">Total wagered</option>
               <option value="weighted">Weighted wagered</option>

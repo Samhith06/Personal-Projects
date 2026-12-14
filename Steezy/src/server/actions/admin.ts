@@ -19,6 +19,8 @@ import { findRoobetCandidate } from '@/server/services/admin';
 import { audit } from '@/server/services/audit';
 import { findMemberByLogin, mergeMembers } from '@/server/services/merge';
 import { freezeLeaderboard, getLeaderboard } from '@/server/services/leaderboards';
+import { syncPackdrawBoard } from '@/server/packdraw/sync';
+import { LEADERBOARD_SITES } from '@/lib/leaderboard-sites';
 import { postStandings } from '@/server/services/leaderboard-announce';
 
 function back(path: string, params: Record<string, string>): never {
@@ -160,6 +162,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates must be YYYY-MM-DD
 const boardForm = z
   .object({
     name: z.string().trim().min(1, 'Give the board a name').max(80),
+    site: z.enum(LEADERBOARD_SITES),
     startDay: isoDay,
     endDay: isoDay,
     metric: z.enum(['wagered', 'weighted']),
@@ -171,11 +174,24 @@ const boardForm = z
   })
   .refine((v) => v.endDay >= v.startDay, 'The end date is before the start date');
 
+/** Pull a Packdraw board's wagers now rather than at the next sync. Returns what went wrong, or null. */
+async function pullPackdraw(board: { id: string; site: string; startsAt: Date; endsAt: Date }): Promise<string | null> {
+  if (board.site !== 'packdraw') return null;
+  try {
+    await syncPackdrawBoard(board);
+    return null;
+  } catch (error) {
+    console.warn('[packdraw] pull failed', error);
+    return 'the Packdraw wagers couldn’t be loaded. Check PACKDRAW_API_KEY; it retries every few minutes.';
+  }
+}
+
 export async function saveLeaderboard(fd: FormData): Promise<void> {
   const staff = await requireRole('admin');
   const id = str(fd, 'id');
   const parsed = boardForm.safeParse({
     name: str(fd, 'name'),
+    site: str(fd, 'site') || 'roobet',
     startDay: str(fd, 'startDay'),
     endDay: str(fd, 'endDay'),
     metric: str(fd, 'metric') || 'weighted',
@@ -188,10 +204,12 @@ export async function saveLeaderboard(fd: FormData): Promise<void> {
 
   const values = {
     name: v.name,
+    site: v.site,
     // Windows cover whole UTC days.
     startsAt: new Date(`${v.startDay}T00:00:00.000Z`),
     endsAt: new Date(`${v.endDay}T23:59:59.999Z`),
-    metric: v.metric,
+    // Packdraw only reports raw wagers.
+    metric: v.site === 'packdraw' ? 'wagered' : v.metric,
     minWager: v.minWager,
     prizes: v.prizes,
   };
@@ -202,12 +220,14 @@ export async function saveLeaderboard(fd: FormData): Promise<void> {
     if (before!.status === 'frozen' || before!.status === 'published') back(path, { error: 'A frozen board can’t be edited.' });
     await db.update(leaderboards).set(values).where(eq(leaderboards.id, id));
     await audit(staff.id, 'leaderboard.update', 'leaderboard', id, before, values);
-    back(path, { ok: 'Saved.' });
+    const failed = await pullPackdraw({ id, ...values });
+    back(path, failed ? { error: `Saved, but ${failed}` } : { ok: 'Saved.' });
   }
 
   const [created] = await db.insert(leaderboards).values(values).returning({ id: leaderboards.id });
   await audit(staff.id, 'leaderboard.create', 'leaderboard', created.id, null, values);
-  back(`/admin/leaderboards/${created.id}`, { ok: 'Created as a draft. Set it live when ready.' });
+  const failed = await pullPackdraw({ id: created.id, ...values });
+  back(`/admin/leaderboards/${created.id}`, failed ? { error: `Created as a draft, but ${failed}` } : { ok: 'Created as a draft. Set it live when ready.' });
 }
 
 export async function setLeaderboardStatus(fd: FormData): Promise<void> {
@@ -219,6 +239,11 @@ export async function setLeaderboardStatus(fd: FormData): Promise<void> {
   if (!board) back('/admin/leaderboards', { error: 'Leaderboard not found.' });
 
   if (to === 'frozen') {
+    // Final standings never move, so don't lock in old numbers.
+    if (board!.status === 'live' || board!.status === 'draft') {
+      const failed = await pullPackdraw(board!);
+      if (failed) back(path, { error: `Not frozen: ${failed}` });
+    }
     await freezeLeaderboard(id, staff.id);
     back(path, { ok: 'Frozen. Final standings are locked in.' });
   }

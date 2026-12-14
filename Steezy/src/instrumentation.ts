@@ -1,7 +1,7 @@
 /**
  * Runs once when the server boots (pattern from FTDWEBSITE).
  *
- * Keeps Roobet wagers in step — pull now, then every ROOBET_SYNC_INTERVAL_MS —
+ * Keeps Roobet and Packdraw wagers in step — pull now, then every ROOBET_SYNC_INTERVAL_MS —
  * posts leaderboard climbs and daily standings to Discord, freezes live leaderboards whose window has ended, closes ended raffles,
  * auto-draws giveaways whose timer ran out, and refreshes the slot catalog from bonushunt.gg's new-slots feed every six hours.
  * This needs a server that stays up; on serverless hosting, run
@@ -19,6 +19,7 @@ export async function register() {
     const { autoApprovePendingRoobet } = await import('@/server/services/admin');
     const { closeEndedRaffles } = await import('@/server/services/raffles');
     const { syncWagerBoosts } = await import('@/server/services/wager-boosts');
+    const { syncPackdrawBoards } = await import('@/server/packdraw/sync');
     const config = roobetConfigFromEnv();
 
     // The first run after boot fills in every day of the live board; later runs re-pull yesterday and today.
@@ -53,8 +54,14 @@ export async function register() {
           if (autoApproved) console.log(`[roobet] auto-approved ${autoApproved} username(s)`);
         }
       }
-      // After the pull, so a board ending now freezes on the final numbers.
-      const frozen = await freezeEndedLeaderboards().catch((error) => {
+      const packdraw = await syncPackdrawBoards().catch((error) => {
+        console.warn('[packdraw] sync failed', error);
+        return null;
+      });
+      if (packdraw?.error) console.warn(`[packdraw] sync failed — ${packdraw.error}`);
+      else if (packdraw?.boards) console.log(`[packdraw] synced ${packdraw.rows} player(s) over ${packdraw.boards} board(s)`);
+      // After the pulls, so a board ending now freezes on the final numbers.
+      const frozen = await freezeEndedLeaderboards(packdraw?.failed).catch((error) => {
         console.error('[leaderboard] auto-freeze failed', error);
         return 0;
       });

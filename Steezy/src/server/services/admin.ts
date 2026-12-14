@@ -11,6 +11,7 @@ import {
   leaderboardResults,
   leaderboards,
   milestoneClaims,
+  packdrawWagers,
   raffles,
   raffleWinners,
   roobetDailyWager,
@@ -198,14 +199,15 @@ export async function unpaidLeaderboardPrizes() {
     .select({
       leaderboardId: leaderboardResults.leaderboardId,
       board: leaderboards.name,
+      site: leaderboards.site,
       rank: leaderboardResults.rank,
       displayName: leaderboardResults.displayName,
       roobetUid: leaderboardResults.roobetUid,
       prize: leaderboardResults.prize,
       memberName: accountNameSql(),
       roobetUsername: roobetLinks.requestedUsername,
-      /** The player's real Roobet name from the wager sync (for winners who never linked an account). */
-      playerName: sql<string | null>`(select ${roobetDailyWager.username} from ${roobetDailyWager} where ${roobetDailyWager.roobetUid} = ${leaderboardResults.roobetUid} order by ${roobetDailyWager.day} desc limit 1)`,
+      /** The player's real name on the board's site, from the wager sync (for winners who never linked an account). */
+      playerName: sql<string | null>`case when ${leaderboards.site} = 'packdraw' then (select ${packdrawWagers.username} from ${packdrawWagers} where ${packdrawWagers.leaderboardId} = ${leaderboardResults.leaderboardId} and ${packdrawWagers.packdrawUid} = ${leaderboardResults.roobetUid}) else (select ${roobetDailyWager.username} from ${roobetDailyWager} where ${roobetDailyWager.roobetUid} = ${leaderboardResults.roobetUid} order by ${roobetDailyWager.day} desc limit 1) end`,
     })
     .from(leaderboardResults)
     .innerJoin(leaderboards, eq(leaderboards.id, leaderboardResults.leaderboardId))

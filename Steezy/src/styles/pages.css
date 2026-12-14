@@ -788,6 +788,54 @@
   width: auto;
 }
 
+/* Text stand-in for a site without a logo file, the same height as .race__logo. */
+.race__wordmark {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 34px;
+}
+
+/* Roobet / Packdraw switch above the race */
+.site-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 460px;
+  margin-inline: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+.site-switch__item {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-muted);
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.site-switch__item:hover {
+  color: var(--color-text);
+}
+
+.site-switch__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.site-switch__item[aria-current='page'] {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
 .race__pool {
   font-size: clamp(64px, 9vw, 112px);
   font-weight: 800;

@@ -5,7 +5,8 @@ import { Flash } from '@/components/admin/Flash';
 import { LeaderboardForm } from '@/components/admin/LeaderboardForm';
 import { deleteLeaderboard, setLeaderboardStatus } from '@/server/actions/admin';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { getLeaderboard, getStandings, roobetNames } from '@/server/services/leaderboards';
+import { getLeaderboard, getStandings, playerNames } from '@/server/services/leaderboards';
+import { siteName } from '@/lib/leaderboard-sites';
 import { formatUsd } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Edit leaderboard' };
@@ -34,7 +35,7 @@ export default async function EditLeaderboard({
   const board = await getLeaderboard(id);
   if (!board) notFound();
   const standings = (await getStandings(board)).slice(0, 100);
-  const names = await roobetNames(standings.map((s) => s.roobetUid));
+  const names = await playerNames(board, standings);
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -43,7 +44,7 @@ export default async function EditLeaderboard({
           ← Leaderboards
         </Link>
         <h1 className="admin__title">{board.name}</h1>
-        <p className="meta">Status: {board.status}</p>
+        <p className="meta">{siteName(board.site)} · status: {board.status}</p>
       </div>
       <Flash {...flash} />
 
@@ -71,7 +72,7 @@ export default async function EditLeaderboard({
             <thead>
               <tr>
                 <th>#</th>
-                <th>Roobet name</th>
+                <th>{siteName(board.site)} name</th>
                 <th>Shown as</th>
                 <th>Member</th>
                 <th style={{ textAlign: 'right' }}>Wagered</th>

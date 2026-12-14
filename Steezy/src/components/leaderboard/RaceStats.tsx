@@ -1,7 +1,8 @@
 import { formatUsd } from '@/lib/format';
 
 type Props = {
-  weighted: number;
+  /** Null on sites that only report raw wagers; the tile is left out. */
+  weighted: number | null;
   wagered: number;
   players: number;
   status: 'live' | 'upcoming' | 'final';
@@ -44,19 +45,21 @@ const STATUS = { live: 'Live', upcoming: 'Soon', final: 'Final' } as const;
 export function RaceStats({ weighted, wagered, players, status }: Props) {
   return (
     <section className="race-stats" aria-label="Race totals">
-      <div className="race-stat">
-        <span className="race-stat__icon">
-          <Icon name="dollar" />
-        </span>
-        <span className="race-stat__value num race-stat__value--accent">{formatUsd(weighted)}</span>
-        <span className="race-stat__label">Weighted wager</span>
-      </div>
+      {weighted !== null ? (
+        <div className="race-stat">
+          <span className="race-stat__icon">
+            <Icon name="dollar" />
+          </span>
+          <span className="race-stat__value num race-stat__value--accent">{formatUsd(weighted)}</span>
+          <span className="race-stat__label">Weighted wager</span>
+        </div>
+      ) : null}
       <div className="race-stat">
         <span className="race-stat__icon">
           <Icon name="trend" />
         </span>
         <span className="race-stat__value num race-stat__value--gold">{formatUsd(wagered)}</span>
-        <span className="race-stat__label">Unweighted wager (USD)</span>
+        <span className="race-stat__label">{weighted !== null ? 'Unweighted wager (USD)' : 'Total wagered (USD)'}</span>
       </div>
       <div className="race-stat">
         <span className="race-stat__icon">

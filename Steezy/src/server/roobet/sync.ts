@@ -9,7 +9,7 @@
  * No `server-only` import: the backfill CLI (`npm run roobet:sync`) runs this
  * file directly under tsx.
  */
-import { and, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { leaderboards, roobetDailyWager, syncState } from '@/server/db/schema';
 import { fetchRoobetStats, type RoobetConfig } from './client';
@@ -102,7 +102,7 @@ export async function syncLiveBoardWindows(config: RoobetConfig) {
   const [row] = await db
     .select({ from: sql<Date | null>`min(${leaderboards.startsAt})` })
     .from(leaderboards)
-    .where(and(inArray(leaderboards.status, ['live', 'draft']), lte(leaderboards.startsAt, new Date()), gte(leaderboards.endsAt, new Date())));
+    .where(and(eq(leaderboards.site, 'roobet'), inArray(leaderboards.status, ['live', 'draft']), lte(leaderboards.startsAt, new Date()), gte(leaderboards.endsAt, new Date())));
   const from = row?.from ? new Date(row.from) : null;
   return from && from.getTime() < Date.now() - DAY_MS ? syncRoobetRange(config, from) : syncRoobetRecent(config);
 }

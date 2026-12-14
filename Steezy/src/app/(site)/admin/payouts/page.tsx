@@ -8,6 +8,7 @@ import { unpaidDrawPrizes, unpaidLeaderboardPrizes } from '@/server/services/adm
 import { pendingMilestoneClaims } from '@/server/services/milestones';
 import { payoutTotals } from '@/server/services/payout-tracker';
 import { getRoobetLink } from '@/server/services/member';
+import { siteName } from '@/lib/leaderboard-sites';
 import { formatAgo, formatUsd, ordinal, prizeName } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Payouts' };
@@ -27,7 +28,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Flas
       <div>
         <span className="kicker">Queue</span>
         <h1 className="admin__title">Payouts</h1>
-        <p className="meta">Tip each reward on Roobet to the username shown, then mark it paid here. Deny forfeits a prize; delete removes it.</p>
+        <p className="meta">Tip each reward to the username shown, on the site named beside it, then mark it paid here. Deny forfeits a prize; delete removes it.</p>
       </div>
       <Flash {...flash} />
 
@@ -74,7 +75,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Flas
                   </>
                 ) : (
                   <>
-                    Tip to Roobet <b>{p.playerName ?? p.displayName}</b> (not linked to a member · uid {p.roobetUid.slice(0, 8)}…)
+                    Tip to {siteName(p.site)} <b>{p.playerName ?? p.displayName}</b> (not linked to a member · uid {p.roobetUid.slice(0, 8)}…)
                   </>
                 )}
               </div>
