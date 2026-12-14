@@ -43,8 +43,7 @@ export const env = {
   roobetUserId: str(process.env.ROOBET_USER_ID),
   roobetApiKey: str(process.env.ROOBET_API_KEY),
   roobetReferralUrl: str(process.env.ROOBET_REFERRAL_URL) ?? 'https://roobet.com/?ref=STZY',
-  /** Steezy's Packdraw affiliate link. No default: without it players wouldn't count, so the button stays hidden. */
-  packdrawReferralUrl: str(process.env.PACKDRAW_REFERRAL_URL),
+  packdrawReferralUrl: str(process.env.PACKDRAW_REFERRAL_URL) ?? 'https://packdraw.com/?ref=STZY',
 
   roobetSyncIntervalMs: Number(process.env.ROOBET_SYNC_INTERVAL_MS ?? 600_000),
 

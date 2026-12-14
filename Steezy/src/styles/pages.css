@@ -975,6 +975,20 @@
   font-size: 30px;
 }
 
+/* Nobody holds this place yet: the prize stays bright, the player is a placeholder. */
+.stage__place.is-open .stage__avatar {
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+  box-shadow:
+    0 0 0 3px var(--color-bg),
+    0 0 0 5px color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+.stage__place.is-open .stage__name {
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
 .stage__badge {
   position: absolute;
   bottom: -8px;

@@ -1,6 +1,8 @@
 import type { Standing } from '@/server/services/leaderboards';
 import { formatUsd } from '@/lib/format';
 
+const PLACE = ['1st place', '2nd place', '3rd place'];
+
 /** $564.41 with the cents set smaller, as on the reference design. */
 function Money({ value }: { value: number }) {
   const [whole, cents] = value.toFixed(2).split('.');
@@ -12,14 +14,35 @@ function Money({ value }: { value: number }) {
   );
 }
 
-/** Top 3 on pedestals: 2nd · 1st · 3rd, crown on the winner, prize chip above each block. */
-export function StagePodium({ top, label = 'Wagered' }: { top: Standing[]; label?: string }) {
+/**
+ * Top 3 on pedestals: 2nd · 1st · 3rd, crown on the winner, prize chip above each block.
+ * With `openPrizes` (prize per place), a place nobody holds yet shows what it pays instead of a gap.
+ */
+export function StagePodium({ top, label = 'Wagered', openPrizes }: { top: Standing[]; label?: string; openPrizes?: number[] }) {
   const order = [top[1], top[0], top[2]];
   return (
     <div className="stage">
       {order.map((s, i) => {
         const rank = [2, 1, 3][i];
-        if (!s) return <div key={rank} className={`stage__place stage__place--${rank} is-empty`} />;
+        if (!s) {
+          const prize = openPrizes?.[rank - 1] ?? 0;
+          if (!prize) return <div key={rank} className={`stage__place stage__place--${rank} is-empty`} />;
+          return (
+            <div key={rank} className={`stage__place stage__place--${rank} is-open`}>
+              <span className="stage__avatar" aria-hidden="true">
+                ?<span className="stage__badge">{rank}</span>
+              </span>
+              <span className="stage__name">Open spot</span>
+              <span className="stage__prize">
+                <span>Prize</span>
+                <b className="num">{formatUsd(prize)}</b>
+              </span>
+              <span className="stage__block" aria-label={PLACE[rank - 1]}>
+                {rank}
+              </span>
+            </div>
+          );
+        }
         return (
           <div key={rank} className={`stage__place stage__place--${rank}`}>
             {rank === 1 ? (
@@ -42,7 +65,7 @@ export function StagePodium({ top, label = 'Wagered' }: { top: Standing[]; label
               <span>Prize</span>
               <b className="num">{formatUsd(s.prize)}</b>
             </span>
-            <span className="stage__block" aria-label={`${rank === 1 ? '1st' : rank === 2 ? '2nd' : '3rd'} place`}>
+            <span className="stage__block" aria-label={PLACE[rank - 1]}>
               {rank}
             </span>
           </div>

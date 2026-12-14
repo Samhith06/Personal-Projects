@@ -28,7 +28,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         <span className="kicker">{siteName(site)} leaderboard</span>
         <h1 className="page__title">No {siteName(site)} leaderboard running yet</h1>
         <p className="meta">
-          {roobet ? <>Check back soon — or sign up on Roobet with code STZY so you&apos;re ready when it starts.</> : 'Check back soon.'}
+          Check back soon — or sign up on {siteName(site)} with code STZY so you&apos;re ready when it starts.
         </p>
       </div>
     );
@@ -48,8 +48,11 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const pool = board.prizes.reduce((a, b) => a + b, 0);
   const label = metricLabel(board.metric);
   const weighted = board.metric === 'weighted';
-  const playUrl = roobet ? env.roobetReferralUrl : env.packdrawReferralUrl;
   const paidPlaces = board.prizes.filter((p) => p > 0).length;
+  // While the race runs, paid places nobody holds yet still show their prize.
+  const openPrizes = board.status === 'live' && paidPlaces ? board.prizes : undefined;
+  const openRows = (openPrizes ?? []).map((prize, i) => ({ rank: i + 1, prize })).filter((p) => p.prize > 0 && p.rank > Math.max(3, standings.length));
+  const playUrl = roobet ? env.roobetReferralUrl : env.packdrawReferralUrl;
   const month = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const span = month(board.startsAt) === month(board.endsAt) ? month(board.startsAt) : `${month(board.startsAt)} – ${month(board.endsAt)}`;
 
@@ -73,7 +76,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
               </>
             ) : (
               <>
-                Play on Packdraw under Steezy and everything you wager counts. Top {paidPlaces} when the race ends split {formatUsd(pool)}.
+                Play on Packdraw with code STZY and everything you wager counts. Top {paidPlaces} when the race ends split {formatUsd(pool)}.
               </>
             )}
           </p>
@@ -84,13 +87,11 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
               Final standings
             </p>
           )}
-          {playUrl ? (
-            <div className="row" style={{ gap: 12 }}>
-              <a className="btn btn--primary" href={playUrl} target="_blank" rel="noopener sponsored">
-                Play on {siteName(site)} →
-              </a>
-            </div>
-          ) : null}
+          <div className="row" style={{ gap: 12 }}>
+            <a className="btn btn--primary" href={playUrl} target="_blank" rel="noopener sponsored">
+              Play on {siteName(site)} →
+            </a>
+          </div>
           {roobet ? (
             <div className="perk-tags">
               <LossBackTag />
@@ -98,7 +99,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             </div>
           ) : null}
         </div>
-        <div className="race__stage">{standings.length ? <StagePodium top={standings.slice(0, 3)} label={weighted ? 'Weighted' : 'Wagered'} /> : null}</div>
+        <div className="race__stage">{standings.length || openPrizes ? <StagePodium top={standings.slice(0, 3)} label={weighted ? 'Weighted' : 'Wagered'} openPrizes={openPrizes} /> : null}</div>
       </section>
 
       <RaceStats
@@ -120,10 +121,12 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       ) : null}
 
       {standings.length === 0 ? (
-        <div className="card">
-          <p className="meta">No wagers counted yet this period.</p>
-        </div>
-      ) : (
+        <p className="notice notice--ok">
+          {board.status === 'live' ? 'Nobody is on the board yet. Every place and prize is still open.' : 'No wagers were counted in this race.'}
+        </p>
+      ) : null}
+
+      {standings.length || openRows.length ? (
         <div className="card" style={{ padding: '8px 12px' }}>
           <div className="table-wrap">
             <table className="table">
@@ -150,6 +153,18 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                     </td>
                   </tr>
                 ))}
+                {openRows.map((p) => (
+                  <tr key={p.rank}>
+                    <td className="meta num">{p.rank}</td>
+                    <td className="meta">Open spot</td>
+                    <td className="meta num" style={{ textAlign: 'right' }}>
+                      —
+                    </td>
+                    <td className="num" style={{ textAlign: 'right', color: 'var(--color-accent)' }}>
+                      {formatUsd(p.prize)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -157,7 +172,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             {siteName(site)} affiliate data{sync?.lastOkAt ? ` · updated ${formatAgo(sync.lastOkAt)}` : ''}. Names are shown masked for privacy.{standings.some((s) => s.boost) ? ' A 2× tag means that player wagered during double points; those wagers count double above.' : ''}
           </p>
         </div>
-      )}
+      ) : null}
 
       {weighted ? (
         // Wording required by Roobet for weighted leaderboards.
