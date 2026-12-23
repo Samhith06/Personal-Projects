@@ -2,10 +2,10 @@
  * Packdraw affiliate API client.
  *
  * `GET /api/v1/affiliates/leaderboard?after&before&apiKey` returns every
- * referred player's wager total for that exact window. The envelope was checked
- * against the live API on 2026-12-14, when the account had no wagers yet; the
- * row fields come from other sites using the same endpoint, so anything we
- * don't rely on is optional.
+ * referred player's wager total for that exact window. Checked against the live
+ * API on 2026-12-24: rows carry userId, username, wagerAmount, isActive and
+ * image (an internal id, not a URL, so it's left out). Anything we don't rely
+ * on is optional.
  */
 import { z } from 'zod';
 
@@ -14,15 +14,26 @@ const row = z.object({
   username: z.string().min(1),
   /** USD. */
   wagerAmount: z.coerce.number(),
+  isActive: z.boolean().nullish().catch(null),
 });
 
-const response = z.object({ leaderboard: z.array(row) });
+const response = z.object({
+  /** When Packdraw worked the figures out. */
+  asOf: z.string().nullish().catch(null),
+  leaderboard: z.array(row),
+});
 
-export type PackdrawRow = { uid: string; username: string; wagered: number };
+export type PackdrawRow = { uid: string; username: string; wagered: number; active: boolean | null };
+
+export type PackdrawReport = { asOf: Date | null; rows: PackdrawRow[] };
 
 export type PackdrawConfig = { apiUrl: string; apiKey: string };
 
 export async function fetchPackdrawLeaderboard(config: PackdrawConfig, start: Date, end: Date): Promise<PackdrawRow[]> {
+  return (await fetchPackdrawReport(config, start, end)).rows;
+}
+
+export async function fetchPackdrawReport(config: PackdrawConfig, start: Date, end: Date): Promise<PackdrawReport> {
   const url = new URL(config.apiUrl);
   url.searchParams.set('after', start.toISOString());
   url.searchParams.set('before', end.toISOString());
@@ -40,11 +51,13 @@ export async function fetchPackdrawLeaderboard(config: PackdrawConfig, start: Da
   }
 
   // One row per player, in case the API ever lists someone twice.
+  const data = response.parse(await res.json());
   const players = new Map<string, PackdrawRow>();
-  for (const r of response.parse(await res.json()).leaderboard) {
+  for (const r of data.leaderboard) {
     const uid = r.userId ?? `name:${r.username.toLowerCase()}`;
     const seen = players.get(uid);
-    players.set(uid, { uid, username: r.username, wagered: (seen?.wagered ?? 0) + r.wagerAmount });
+    players.set(uid, { uid, username: r.username, wagered: (seen?.wagered ?? 0) + r.wagerAmount, active: r.isActive ?? seen?.active ?? null });
   }
-  return [...players.values()];
+  const asOf = data.asOf ? new Date(data.asOf) : null;
+  return { asOf: asOf && !Number.isNaN(asOf.getTime()) ? asOf : null, rows: [...players.values()] };
 }
