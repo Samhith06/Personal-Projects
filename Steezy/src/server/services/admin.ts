@@ -280,11 +280,13 @@ export type MemberSort = (typeof MEMBER_SORTS)[number];
 
 export type MemberRow = {
   id: string;
+  discordId: string | null;
   discordUsername: string | null;
   discordGlobalName: string | null;
   telegramUsername: string | null;
   telegramName: string | null;
   telegramId: string | null;
+  kickUserId: string | null;
   kickUsername: string | null;
   role: string;
   blocked: boolean;
@@ -326,8 +328,8 @@ export async function searchMembers(opts: { query?: string; filter: MemberFilter
 
   const [rows, [{ total }]] = await Promise.all([
     db.execute(sql`
-      select u.id, u.discord_username, u.discord_global_name, u.telegram_username, u.telegram_name, u.telegram_id,
-        u.kick_username, u.role, u.blocked_from_rewards,
+      select u.id, u.discord_id, u.discord_username, u.discord_global_name, u.telegram_username, u.telegram_name, u.telegram_id,
+        u.kick_user_id, u.kick_username, u.role, u.blocked_from_rewards,
         u.created_at, u.last_seen_at, u.referred_by, l.status as roobet_status, l.requested_username as roobet_username,
         (select sum(d.weighted_wagered)::float8 from ${roobetDailyWager} d where l.status = 'approved' and d.roobet_uid = l.roobet_uid) as weighted,
         coalesce((select sum(w.minutes)::int from watch_time w where w.user_id = u.id), 0) as watch_minutes
@@ -345,11 +347,13 @@ export async function searchMembers(opts: { query?: string; filter: MemberFilter
 
   type Raw = {
     id: string;
+    discord_id: string | null;
     discord_username: string | null;
     discord_global_name: string | null;
     telegram_username: string | null;
     telegram_name: string | null;
     telegram_id: string | null;
+    kick_user_id: string | null;
     kick_username: string | null;
     role: string;
     blocked_from_rewards: boolean;
@@ -363,11 +367,13 @@ export async function searchMembers(opts: { query?: string; filter: MemberFilter
   };
   const members: MemberRow[] = (rows.rows as Raw[]).map((r) => ({
     id: r.id,
+    discordId: r.discord_id,
     discordUsername: r.discord_username,
     discordGlobalName: r.discord_global_name,
     telegramUsername: r.telegram_username,
     telegramName: r.telegram_name,
     telegramId: r.telegram_id,
+    kickUserId: r.kick_user_id,
     kickUsername: r.kick_username,
     role: r.role,
     blocked: r.blocked_from_rewards,

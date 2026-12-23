@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { MEMBER_FILTERS, MEMBER_SORTS, searchMembers, type MemberFilter, type MemberSort } from '@/server/services/admin';
+import { MEMBER_FILTERS, MEMBER_SORTS, searchMembers, type MemberFilter, type MemberRow, type MemberSort } from '@/server/services/admin';
 import { handleFor } from '@/server/services/profiles';
 import { MemberFilters } from '@/components/admin/MemberFilters';
 import { Flash } from '@/components/admin/Flash';
 import { ConfirmSubmit } from '@/components/admin/ConfirmSubmit';
-import { mergeAccounts } from '@/server/actions/admin';
+import { mergeAccounts, unlinkAccount } from '@/server/actions/admin';
+import { getCurrentUser, hasRole } from '@/server/auth/session';
 import { findDuplicatePairs, type DuplicatePair } from '@/server/services/merge';
 import { ReferredByField } from '@/components/admin/ReferredByField';
 import { formatAgo, formatMinutes, formatUsd } from '@/lib/format';
@@ -47,20 +48,23 @@ export default async function MembersAdmin({ searchParams }: { searchParams: Pro
   const sort = pick(params.sort, MEMBER_SORTS, 'recent');
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [{ members, total }, duplicates] = await Promise.all([
+  const [{ members, total }, duplicates, viewer] = await Promise.all([
     searchMembers({ query: q, filter, sort, limit: PAGE, offset: (page - 1) * PAGE }),
     findDuplicatePairs(),
+    getCurrentUser(),
   ]);
+  const canUnlink = hasRole(viewer, 'admin');
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
   /** Every link keeps the search and filters; only the page moves. */
-  const linkTo = (p: number) =>
-    `/admin/members?${new URLSearchParams({
+  const viewOf = (p: number) =>
+    new URLSearchParams({
       ...(q ? { q } : {}),
       ...(filter !== 'all' ? { filter } : {}),
       ...(sort !== 'recent' ? { sort } : {}),
       page: String(p),
-    })}`;
+    }).toString();
+  const linkTo = (p: number) => `/admin/members?${viewOf(p)}`;
 
   return (
     <div className="stack" style={{ gap: 18 }}>
@@ -92,12 +96,13 @@ export default async function MembersAdmin({ searchParams }: { searchParams: Pro
       ) : (
         <div className="card" style={{ padding: '6px 12px' }}>
           <div className="table-wrap">
-            <table className="table" style={{ minWidth: 1080 }}>
+            <table className="table" style={{ minWidth: 1220 }}>
               <thead>
                 <tr>
                   <th>Member</th>
                   <th>Role</th>
                   <th>Kick</th>
+                  <th>Telegram</th>
                   <th>Roobet</th>
                   <th>Referred by</th>
                   <th style={{ textAlign: 'right' }}>Weighted wager</th>
@@ -120,7 +125,20 @@ export default async function MembersAdmin({ searchParams }: { searchParams: Pro
                     <td>
                       <span className={`tag ${m.role === 'member' ? 'tag--neutral' : 'tag--warn'}`}>{m.role}</span>
                     </td>
-                    <td className="meta">{m.kickUsername ?? '—'}</td>
+                    <td className="meta">
+                      {m.kickUserId ? (m.kickUsername || m.kickUserId) : '—'}
+                      {canUnlink && m.kickUserId ? <UnlinkButton member={m} provider="kick" view={viewOf(page)} /> : null}
+                    </td>
+                    <td className="meta">
+                      {m.telegramId ? (m.telegramUsername ? `@${m.telegramUsername}` : (m.telegramName ?? m.telegramId)) : '—'}
+                      {canUnlink && m.telegramId ? (
+                        m.discordId ? (
+                          <UnlinkButton member={m} provider="telegram" view={viewOf(page)} />
+                        ) : (
+                          <div style={{ fontSize: 12 }}>Only login</div>
+                        )
+                      ) : null}
+                    </td>
                     <td>
                       {m.roobetStatus ? (
                         <span className={`tag ${m.roobetStatus === 'approved' ? 'tag--accent' : m.roobetStatus === 'pending' ? 'tag--warn' : 'tag--danger'}`}>
@@ -171,8 +189,28 @@ export default async function MembersAdmin({ searchParams }: { searchParams: Pro
       <p className="meta" style={{ maxWidth: '72ch' }}>
         Roles come from OWNER_DISCORD_IDS, ADMIN_DISCORD_IDS and MOD_DISCORD_IDS and are set again on every login, so nobody can
         grant themselves staff from inside the site. Weighted wager is lifetime, counted only under an approved Roobet link. Referred by is typed by staff — press Enter or click away to save.
+        Unlink (admins) frees a Kick or Telegram account so the member can link again from their profile. A Telegram that is someone&apos;s only
+        login can&apos;t be unlinked until they link Discord.
       </p>
     </div>
+  );
+}
+
+function UnlinkButton({ member, provider, view }: { member: MemberRow; provider: 'kick' | 'telegram'; view: string }) {
+  const name = displayName(member);
+  const message =
+    provider === 'kick'
+      ? `Unlink Kick account ${member.kickUsername || member.kickUserId} from ${name}? Watch time from that Kick account comes off their profile until it's linked again. They can verify Kick again from their profile.`
+      : `Unlink Telegram from ${name}? They log in with Discord from now on, and can link Telegram again from their profile.`;
+  return (
+    <form action={unlinkAccount}>
+      <input type="hidden" name="userId" value={member.id} />
+      <input type="hidden" name="provider" value={provider} />
+      <input type="hidden" name="view" value={view} />
+      <ConfirmSubmit className="btn btn--danger-ghost btn--unlink" message={message}>
+        Unlink
+      </ConfirmSubmit>
+    </form>
   );
 }
 

@@ -5,7 +5,7 @@
  * audit log; hiding a button in the UI is never the security boundary.
  *
  *   mod    Roobet approvals/rejections, marking payouts paid
- *   admin  + leaderboards and milestone tiers
+ *   admin  + leaderboards, milestone tiers, merging accounts, unlinking Kick/Telegram
  *   owner  + unlocking an approved Roobet username
  */
 import { and, eq } from 'drizzle-orm';
@@ -18,6 +18,7 @@ import { requireRole } from '@/server/auth/session';
 import { findRoobetCandidate } from '@/server/services/admin';
 import { audit } from '@/server/services/audit';
 import { findMemberByLogin, mergeMembers } from '@/server/services/merge';
+import { unlinkKick, unlinkTelegram } from '@/server/services/unlink';
 import { freezeLeaderboard, getLeaderboard } from '@/server/services/leaderboards';
 import { syncPackdrawBoard } from '@/server/packdraw/sync';
 import { LEADERBOARD_SITES } from '@/lib/leaderboard-sites';
@@ -154,6 +155,26 @@ export async function mergeAccounts(fd: FormData): Promise<void> {
   await audit(staff.id, 'member.merge', 'user', keepId, before ?? null, { mergedFrom: dropId });
   revalidatePath('/admin/members');
   back('/admin/members', { ok: `Merged into ${(result as { name: string }).name}. They can now log in with either account.` });
+}
+
+/** Unlink a member's Kick or Telegram so they can link the right account again. */
+export async function unlinkAccount(fd: FormData): Promise<void> {
+  const staff = await requireRole('admin');
+  const userId = str(fd, 'userId');
+  const provider = str(fd, 'provider');
+  // Back to the same search, filters and page of the list.
+  const view = new URLSearchParams(str(fd, 'view'));
+  const done = (result: Record<string, string>): never =>
+    back('/admin/members', { ...Object.fromEntries(['q', 'filter', 'sort', 'page'].flatMap((k) => (view.get(k) ? [[k, view.get(k)!]] : []))), ...result });
+
+  if (!z.uuid().safeParse(userId).success || (provider !== 'kick' && provider !== 'telegram')) return done({ error: 'Member not found.' });
+  const result = provider === 'kick' ? await unlinkKick(userId) : await unlinkTelegram(userId);
+  if (!result.ok) return done({ error: result.error });
+  await audit(staff.id, `member.unlink_${provider}`, 'user', userId, result.before, { unlinked: result.account });
+  revalidatePath('/admin/members');
+  return done({
+    ok: `Unlinked ${provider === 'kick' ? 'Kick' : 'Telegram'} ${result.account} from ${result.name}. They can link again from their profile.`,
+  });
 }
 
 /* --------------------------------------------------------------- Leaderboards */
