@@ -25,6 +25,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { href: '/admin/tournament', label: 'Slot tournament', group: 'games' },
   { href: '/admin/slots', label: 'Slot catalog', group: 'games' },
   { href: '/admin/members', label: 'Members', group: 'data' },
+  { href: '/admin/wagers', label: 'Wager report', group: 'data' },
   { href: '/admin/audit', label: 'Audit log', group: 'sys', count: 'flags' },
 ];
 
