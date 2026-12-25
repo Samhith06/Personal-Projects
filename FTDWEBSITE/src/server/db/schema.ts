@@ -393,6 +393,51 @@ export const leaderboardEntries = sqliteTable(
 
 export type LeaderboardEntry = typeof leaderboardEntries.$inferSelect;
 
+/**
+ * Wager an admin added by hand — for play the affiliate feed missed. The sync
+ * replaces the standings every few minutes, so an edited row would not last;
+ * instead each sync adds these on top of what Stake reports. One counts toward
+ * whichever race `appliesAt` falls in, so it drops off when the race rolls over.
+ */
+export const wagerAdjustments = sqliteTable('wager_adjustments', {
+  id: text('id').primaryKey(),
+  /** The board: stake-com | stake-eu. */
+  site: text('site').notNull(),
+  /** The full Stake username, matched case-insensitively. */
+  username: text('username').notNull(),
+  /** Dollars; negative takes wager off. */
+  amount: real('amount').notNull(),
+  note: text('note').notNull().default(''),
+  appliesAt: integer('applies_at', { mode: 'timestamp' }).notNull().default(now),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(now),
+});
+
+export type WagerAdjustment = typeof wagerAdjustments.$inferSelect;
+
+/**
+ * Who changed what in the control room. Written by the server actions, read by
+ * master admins at /admin/logs; rows are never edited or deleted. The actor's
+ * name is copied in so the log still reads right after a member renames or leaves.
+ */
+export const adminLog = sqliteTable(
+  'admin_log',
+  {
+    id: text('id').primaryKey(),
+    actorId: text('actor_id').notNull(),
+    actorName: text('actor_name').notNull(),
+    /** Short machine key, e.g. `leaderboard.wager.add`. */
+    action: text('action').notNull(),
+    /** One line a person can read. */
+    summary: text('summary').notNull(),
+    /** Optional longer text: what changed, from what to what. */
+    detail: text('detail').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(now),
+  },
+  (t) => [index('admin_log_created_idx').on(t.createdAt)],
+);
+
+export type AdminLogEntry = typeof adminLog.$inferSelect;
+
 export const raffles = sqliteTable('raffles', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

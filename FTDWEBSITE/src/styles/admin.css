@@ -539,6 +539,229 @@
   opacity: 0.7;
 }
 
+/* A member's Stake account, labelled with the site it is on. */
+.adm-stake {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.adm-stake + .adm-stake {
+  margin-top: 0.3rem;
+}
+
+.adm-site-tag {
+  padding: 0.12rem 0.4rem;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------- Leaderboard standings */
+
+.adm-table th.num,
+.adm-table td.num {
+  text-align: right;
+}
+
+.adm-place {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-place--1 {
+  border-color: var(--line-gold-strong);
+  background: rgba(226, 194, 117, 0.14);
+  color: var(--gold-1);
+}
+
+.adm-place--2 {
+  border-color: rgba(220, 225, 235, 0.4);
+  background: rgba(220, 225, 235, 0.08);
+  color: #e3e6ee;
+}
+
+.adm-place--3 {
+  border-color: rgba(205, 127, 50, 0.5);
+  background: rgba(205, 127, 50, 0.1);
+  color: #e3a56c;
+}
+
+.adm-standings tr.is-paid td:first-child {
+  box-shadow: inset 2px 0 0 var(--gold-3);
+}
+
+.adm-standings__player {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.adm-standings__prize {
+  color: var(--gold-2);
+}
+
+.adm-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-move svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.adm-move--up {
+  color: #5fd38d;
+}
+
+.adm-move--down {
+  color: var(--accent-ruby);
+}
+
+.adm-move--new {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(79, 216, 255, 0.12);
+  color: var(--cyan-1);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------- Payout table */
+
+.adm-payouts {
+  max-width: 34rem;
+  border: 1px solid var(--line-1);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.adm-payouts__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.adm-payouts__table th {
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-4);
+  border-bottom: 1px solid var(--line-1);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.adm-payouts__table td {
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid var(--line-1);
+  vertical-align: middle;
+}
+
+.adm-payouts__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-payouts__amount {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-3);
+}
+
+.adm-payouts__amount .input {
+  max-width: 9rem;
+  padding-block: 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-payouts__share {
+  color: var(--text-3);
+  width: 4.5rem;
+}
+
+.adm-payouts__remove {
+  width: 2.5rem;
+  text-align: right;
+}
+
+.adm-payouts__remove .icon-btn svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.adm-payouts__table tfoot td {
+  padding: 0.7rem 0.8rem;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 0;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.adm-payouts__total {
+  text-align: right;
+  color: var(--text-3);
+}
+
+.adm-payouts__total b {
+  margin-left: 0.3rem;
+  color: var(--gold-1);
+  font-size: 1rem;
+}
+
+/* ------------------------------------------------------------- Admin log */
+
+.adm-log__when {
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.adm-log td {
+  vertical-align: top;
+}
+
+.adm-log__tag {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--line-gold);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--gold-2);
+  white-space: nowrap;
+}
+
+.adm-log__summary {
+  margin: 0;
+  color: var(--text-1);
+}
+
+.adm-log__detail {
+  margin: 0.35rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+
 /* ----------------------------------------------------- Bonus hunt pages */
 
 .adm-tiles {

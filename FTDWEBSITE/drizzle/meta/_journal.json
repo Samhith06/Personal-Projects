@@ -78,6 +78,20 @@
       "when": 1791054332768,
       "tag": "0010_stake_eu_username",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1791995718075,
+      "tag": "0011_wager_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1791996830394,
+      "tag": "0012_admin_log",
+      "breakpoints": true
     }
   ]
 }

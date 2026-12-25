@@ -110,9 +110,16 @@ export default async function AdminMembers({ searchParams }: PageProps<'/admin/m
                     <td>
                       {user.stakeUsername || user.stakeEuUsername ? (
                         <>
-                          {user.stakeUsername ? <>.com {user.stakeUsername}</> : null}
-                          {user.stakeUsername && user.stakeEuUsername ? <br /> : null}
-                          {user.stakeEuUsername ? <>.eu {user.stakeEuUsername}</> : null}
+                          {user.stakeUsername ? (
+                            <span className="adm-stake">
+                              {user.stakeUsername} <span className="adm-site-tag">Stake.com</span>
+                            </span>
+                          ) : null}
+                          {user.stakeEuUsername ? (
+                            <span className="adm-stake">
+                              {user.stakeEuUsername} <span className="adm-site-tag">Stake.eu</span>
+                            </span>
+                          ) : null}
                         </>
                       ) : (
                         <span className="muted">—</span>

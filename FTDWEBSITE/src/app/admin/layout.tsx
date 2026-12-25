@@ -49,6 +49,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         { href: '/admin/announcements', label: 'Announcements', icon: 'megaphone' },
         { href: '/admin/community', label: 'Community', icon: 'signal' },
         { href: '/admin/members', label: 'Members', icon: 'users' },
+        { href: '/admin/logs', label: 'Admin log', icon: 'shield' },
       ],
     });
   }

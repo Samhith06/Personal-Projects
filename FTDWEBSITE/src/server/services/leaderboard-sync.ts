@@ -12,11 +12,11 @@
  * so the number shown next to a row can never disagree with its position.
  */
 import 'server-only';
-import { and, asc, eq, inArray, isNotNull, sum } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lt, sum } from 'drizzle-orm';
 import { env } from '@/lib/env';
 import { crewDay } from '@/lib/format';
 import { db } from '@/server/db';
-import { leaderboardBoards, leaderboardEntries, memberProgress, stakeWagerDays, users } from '@/server/db/schema';
+import { leaderboardBoards, leaderboardEntries, memberProgress, stakeWagerDays, users, wagerAdjustments } from '@/server/db/schema';
 import { LEADERBOARD_SITES, LEADERBOARD_SITE_LABEL, type LeaderboardSite } from '@/server/services/content';
 
 /** The ladder a brand-new board starts on: $1,500 over the top ten. Admins change it per board. */
@@ -343,7 +343,56 @@ async function fetchSheetRows(url: string) {
   return readSheet(await response.text());
 }
 
+/** The wager adjustments that count toward the race running in `window`. */
+export async function getAdjustments(site: LeaderboardSite, window: { startsAt: Date; endsAt: Date }) {
+  return db
+    .select()
+    .from(wagerAdjustments)
+    .where(
+      and(
+        eq(wagerAdjustments.site, site),
+        gte(wagerAdjustments.appliesAt, window.startsAt),
+        lt(wagerAdjustments.appliesAt, window.endsAt),
+      ),
+    )
+    .orderBy(asc(wagerAdjustments.createdAt));
+}
+
+/**
+ * Put the admins' hand-added wager on top of what Stake reported. A player the
+ * feed doesn't list yet gets a row of their own, counted against the same
+ * running total as everyone else's.
+ */
+async function withAdjustments(site: LeaderboardSite, rows: WagerRow[], window: { startsAt: Date; endsAt: Date }) {
+  const adjustments = await getAdjustments(site, window);
+  if (adjustments.length === 0) return rows;
+
+  const out = rows.map((row) => ({ ...row }));
+  const byName = new Map(out.map((row) => [row.username.toLowerCase(), row]));
+  for (const adj of adjustments) {
+    const row = byName.get(adj.username.toLowerCase());
+    if (row) {
+      row.wagered += adj.amount;
+    } else {
+      const added = {
+        username: adj.username,
+        wagered: adj.amount,
+        windowKey: out[0]?.windowKey ?? `${site}:${window.startsAt.toISOString()}`,
+        windowStartsAt: out[0]?.windowStartsAt ?? window.startsAt,
+      };
+      out.push(added);
+      byName.set(adj.username.toLowerCase(), added);
+    }
+  }
+  return out;
+}
+
 /* --------------------------------------------------------------------- sync */
+
+/** The window a board is racing over right now: the admin's own, else the calendar month. */
+export function raceWindow(board: { customWindow: boolean; startsAt: Date | null; endsAt: Date | null } | undefined, now = new Date()) {
+  return board?.customWindow && board.startsAt && board.endsAt ? { startsAt: board.startsAt, endsAt: board.endsAt } : monthWindow(now);
+}
 
 /**
  * Pull one site and replace its board's standings.
@@ -369,12 +418,12 @@ async function syncBoard(site: LeaderboardSite, memberBy: Map<string, string>): 
     // follows the calendar month. Overwriting it on every sync is what made
     // custom times impossible to set.
     const custom = board?.customWindow && board.startsAt && board.endsAt;
-    const window = custom ? { startsAt: board.startsAt!, endsAt: board.endsAt! } : monthWindow(syncedAt);
+    const window = raceWindow(board, syncedAt);
 
     const pulled = await fetchRows(site, source, window);
     kind = pulled.kind;
     apiError = 'apiError' in pulled ? pulled.apiError : undefined;
-    const rows = pulled.rows
+    const rows = (await withAdjustments(site, pulled.rows, window))
       .filter((row) => row.wagered > 0)
       .sort((a, b) => b.wagered - a.wagered);
 

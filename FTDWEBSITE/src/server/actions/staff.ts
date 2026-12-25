@@ -5,11 +5,12 @@ import { redirect } from 'next/navigation';
 import { and, desc, eq, gt, isNull, sql as sqlExpr } from 'drizzle-orm';
 import { z } from 'zod';
 import { BONUS_KINDS } from '@/lib/bonus-hunt';
-import { usd } from '@/lib/format';
+import { crewDateTimeLabel, placeLabel, usd } from '@/lib/format';
 import { GIVEAWAY_KINDS } from '@/lib/giveaways';
 import { db } from '@/server/db';
 import {
   activity,
+  adminLog,
   announcements,
   bonusHuntBonuses,
   bonusHuntCalls,
@@ -27,6 +28,7 @@ import {
   siteSettings,
   streamers,
   users,
+  wagerAdjustments,
   wins,
 } from '@/server/db/schema';
 import {
@@ -38,8 +40,8 @@ import {
 } from '@/server/auth/permissions';
 import { ensureChatWatcher } from '@/server/kick/chat-watcher';
 import { rankGuesses } from '@/server/services/bonus-hunt';
-import { LEADERBOARD_SITES } from '@/server/services/content';
-import { ladderTotal, parsePrizeLadder } from '@/server/services/leaderboard-sync';
+import { LEADERBOARD_SITES, LEADERBOARD_SITE_LABEL, type LeaderboardSite } from '@/server/services/content';
+import { ladderTotal, parsePrizeLadder, syncLeaderboards } from '@/server/services/leaderboard-sync';
 import type { ActionState } from './member';
 
 /* -------------------------------------------------------------------------- */
@@ -189,6 +191,19 @@ function assertHost(staff: Staff, hostId: string | null) {
 
 async function logActivity(type: string, title: string, tag: string, href: string) {
   await db.insert(activity).values({ id: newId('ac'), type, title, tag, href, occurredAt: new Date() });
+}
+
+/** Record a staff change in the admin log (/admin/logs). Not the public activity feed. */
+async function logAdmin(staff: Staff, action: string, summary: string, detail: string[] = []) {
+  await db.insert(adminLog).values({
+    id: newId('log'),
+    actorId: staff.user.id,
+    actorName: staff.user.discordGlobalName || staff.user.discordUsername,
+    action,
+    summary,
+    detail: detail.join('\n'),
+    createdAt: new Date(),
+  });
 }
 
 /** Turn a normal YouTube / Instagram link into an embeddable player URL. */
@@ -661,9 +676,18 @@ export async function saveGiveawaySettings(_prev: ActionState, form: FormData): 
 /*                            master admins only                              */
 /* -------------------------------------------------------------------------- */
 
+/** `600,250,170` -> `1st $600 · 2nd $250 · 3rd $170`, for the admin log. */
+function ladderLabel(ladder: number[]) {
+  if (ladder.length === 0) return 'none';
+  return ladder.map((prize, i) => `${placeLabel(i + 1)} ${usd(prize)}`).join(' · ');
+}
+
+const windowLabel = (startsAt: Date | null | undefined, endsAt: Date | null | undefined) =>
+  startsAt || endsAt ? `${startsAt ? crewDateTimeLabel(startsAt) : '…'} → ${endsAt ? crewDateTimeLabel(endsAt) : '…'}` : 'calendar month';
+
 export async function saveBoard(_prev: ActionState, form: FormData): Promise<ActionState> {
   return run(async () => {
-    await requireMaster();
+    const staff = await requireMaster();
     const input = z
       .object({
         period: oneOf(LEADERBOARD_SITES, 'board'),
@@ -690,6 +714,7 @@ export async function saveBoard(_prev: ActionState, form: FormData): Promise<Act
       prizePool: ladderTotal(ladder),
       customWindow: Boolean(rest.startsAt || rest.endsAt),
     };
+    const [before] = await db.select().from(leaderboardBoards).where(eq(leaderboardBoards.period, period)).limit(1);
     await db.transaction(async (tx) => {
       await tx
         .insert(leaderboardBoards)
@@ -701,39 +726,77 @@ export async function saveBoard(_prev: ActionState, form: FormData): Promise<Act
         await tx.update(leaderboardEntries).set({ prize: ladder[row.rank - 1] ?? null }).where(eq(leaderboardEntries.id, row.id));
       }
     });
+
+    // Only what actually changed goes in the log, as before → after.
+    const changes: string[] = [];
+    const diff = (name: string, from: string, to: string) => {
+      if (from !== to) changes.push(`${name}: ${from || '—'} → ${to || '—'}`);
+    };
+    diff('Label', before?.label ?? '', values.label);
+    diff('Subtitle', before?.subtitle ?? '', values.subtitle);
+    diff('Payouts', ladderLabel(parsePrizeLadder(before?.prizeLadder)), ladderLabel(ladder));
+    diff(
+      'Race window',
+      before?.customWindow ? windowLabel(before.startsAt, before.endsAt) : 'calendar month',
+      values.customWindow ? windowLabel(values.startsAt, values.endsAt) : 'calendar month',
+    );
+    diff('Community total', usd(before?.totalWagered ?? 0), usd(values.totalWagered));
+    diff('Next target', usd(before?.nextTarget ?? 0), usd(values.nextTarget));
+    diff('Next reward', before?.nextReward ?? '', values.nextReward);
+    if (changes.length) {
+      await logAdmin(staff, 'leaderboard.board', `Changed the ${LEADERBOARD_SITE_LABEL[period]} board settings`, changes);
+    }
     return 'Leaderboard settings saved.';
   });
 }
 
-export async function saveLeaderboardEntry(_prev: ActionState, form: FormData): Promise<ActionState> {
+/** Re-run the sync so a change to the adjustments shows on the board now, not in five minutes. */
+async function resyncBoards() {
+  const results = await syncLeaderboards();
+  return Object.values(results).some((r) => r.ok) ? '' : ' The board will update on the next successful sync.';
+}
+
+export async function saveWagerAdjustment(_prev: ActionState, form: FormData): Promise<ActionState> {
   return run(async () => {
-    await requireMaster();
+    const staff = await requireMaster();
     const input = z
       .object({
-        id: z.string().optional(),
-        period: oneOf(LEADERBOARD_SITES, 'board'),
-        rank: int('Rank', 1),
-        username: required(32, 'Username'),
-        wagered: money('Wagered'),
-        prize: optionalInt('Prize'),
-        movement: optionalInt('Movement'),
+        site: oneOf(LEADERBOARD_SITES, 'board'),
+        username: required(64, 'Stake username'),
+        amount: z
+          .string()
+          .trim()
+          .transform((v, ctx) => {
+            const n = Number(v.replace(/[,$\s]/g, ''));
+            if (!v || !Number.isFinite(n) || n === 0) {
+              ctx.addIssue({ code: 'custom', message: 'Wager must be an amount — negative to take wager off.' });
+              return z.NEVER;
+            }
+            return Math.round(n * 100) / 100;
+          }),
+        note: text(120, 'Note'),
       })
       .parse(data(form));
-    const { id, ...values } = input;
-    if (id) {
-      await db.update(leaderboardEntries).set(values).where(eq(leaderboardEntries.id, id));
-      return `Rank #${values.rank} saved.`;
-    }
-    await db.insert(leaderboardEntries).values({ id: newId(values.period), ...values });
-    return `Rank #${values.rank} added.`;
+    await db.insert(wagerAdjustments).values({ id: newId('adj'), ...input, appliesAt: new Date(), createdAt: new Date() });
+    const change = input.amount > 0 ? `Added ${usd(input.amount)} wager to` : `Took ${usd(-input.amount)} wager off`;
+    await logAdmin(staff, 'leaderboard.wager.add', `${change} ${input.username} on ${LEADERBOARD_SITE_LABEL[input.site]}`, [
+      input.note ? `Note: ${input.note}` : 'No note given',
+    ]);
+    return `${change} ${input.username} for this race.${await resyncBoards()}`;
   });
 }
 
-export async function deleteLeaderboardEntry(_prev: ActionState, form: FormData): Promise<ActionState> {
+export async function deleteWagerAdjustment(_prev: ActionState, form: FormData): Promise<ActionState> {
   return run(async () => {
-    await requireMaster();
-    await db.delete(leaderboardEntries).where(eq(leaderboardEntries.id, String(form.get('id') ?? '')));
-    return 'Row removed.';
+    const staff = await requireMaster();
+    const id = String(form.get('id') ?? '');
+    const [adj] = await db.select().from(wagerAdjustments).where(eq(wagerAdjustments.id, id)).limit(1);
+    if (!adj) throw new FormError('That adjustment was already removed.');
+    await db.delete(wagerAdjustments).where(eq(wagerAdjustments.id, id));
+    await logAdmin(staff, 'leaderboard.wager.remove', `Removed a ${usd(adj.amount)} manual wager from ${adj.username} on ${LEADERBOARD_SITE_LABEL[adj.site as LeaderboardSite] ?? adj.site}`, [
+      `Originally added ${crewDateTimeLabel(adj.createdAt)}${adj.note ? ` — ${adj.note}` : ''}`,
+    ]);
+    return `Adjustment removed.${await resyncBoards()}`;
   });
 }
 

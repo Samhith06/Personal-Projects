@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { Empty, Field, FormGrid, PageTitle, Panel } from '@/components/admin/fields';
 import { ActionButton, AdminForm, DateTimeField } from '@/components/admin/kit';
-import { CREW_TIME_ZONE, crewDateTimeLabel, usd } from '@/lib/format';
-import { deleteLeaderboardEntry, saveBoard, saveLeaderboardEntry } from '@/server/actions/staff';
+import { PayoutTable } from '@/components/admin/PayoutTable';
+import { Icon } from '@/components/ui/Icon';
+import { CREW_TIME_ZONE, crewDateTimeLabel, placeLabel, usd } from '@/lib/format';
+import { deleteWagerAdjustment, saveBoard, saveWagerAdjustment } from '@/server/actions/staff';
 import {
   DEFAULT_LEADERBOARD_SITE,
   LEADERBOARD_SITES,
@@ -11,27 +13,53 @@ import {
   isLeaderboardSite,
   type LeaderboardSite,
 } from '@/server/services/content';
-import { DEFAULT_PRIZE_LADDER, getLastSyncResult } from '@/server/services/leaderboard-sync';
+import { DEFAULT_PRIZE_LADDER, getAdjustments, getLastSyncResult, parsePrizeLadder, raceWindow } from '@/server/services/leaderboard-sync';
 import { iso, masterContext, param } from '../_lib';
 
 export const metadata = { title: 'Leaderboard' };
+
+/**
+ * A sync error without the HTML page Stake sends back. A Cloudflare "Just a
+ * moment…" page means the request was blocked as a bot, not a bad key.
+ */
+function readableError(message: string | undefined) {
+  if (!message) return 'unknown error';
+  const htmlAt = message.indexOf('<');
+  if (htmlAt < 0) return message;
+  const head = message.slice(0, htmlAt).replace(/[:\s]+$/, '');
+  return /just a moment/i.test(message) ? `${head} — blocked by Stake's Cloudflare bot check` : head;
+}
+
+/** Places climbed or dropped since the last sync. */
+function Movement({ value }: { value: number | null }) {
+  if (value === null) return <span className="adm-move adm-move--new">New</span>;
+  if (value === 0) return <span className="adm-move muted">—</span>;
+  const up = value > 0;
+  return (
+    <span className={`adm-move ${up ? 'adm-move--up' : 'adm-move--down'}`}>
+      <Icon name={up ? 'caret-up' : 'caret-down'} />
+      {Math.abs(value)}
+      <span className="sr-only">{up ? ' places up' : ' places down'}</span>
+    </span>
+  );
+}
 
 export default async function AdminLeaderboard({ searchParams }: PageProps<'/admin/leaderboard'>) {
   await masterContext();
   const sp = await searchParams;
   const period: LeaderboardSite = isLeaderboardSite(param(sp.board)) ? (param(sp.board) as LeaderboardSite) : DEFAULT_LEADERBOARD_SITE;
-  const editId = param(sp.edit);
 
   const { board, entries } = await getLeaderboard(period, 100);
-  const editing = editId ? entries.find((e) => e.id === editId) : undefined;
-  const base = `/admin/leaderboard?board=${period}`;
+  const adjustments = await getAdjustments(period, raceWindow(board ?? undefined));
   const sync = getLastSyncResult()?.[period];
   const syncNote = !sync
     ? 'No sync has run since the server started.'
     : sync.ok
       ? `Last synced ${crewDateTimeLabel(sync.syncedAt)} from the ${sync.source === 'sheet' ? 'affiliate sheet' : 'Stake API'} — ${sync.entries} players.`
-      : `Last sync ${crewDateTimeLabel(sync.syncedAt)} failed: ${sync.skipped ?? sync.error}`
-  const apiNote = sync?.apiError && sync.source === 'sheet' ? `The Stake API failed, so the sheet was used: ${sync.apiError}` : null;
+      : `Last sync ${crewDateTimeLabel(sync.syncedAt)} failed: ${readableError(sync.skipped ?? sync.error)}`;
+  const apiNote = sync?.apiError && sync.source === 'sheet' ? `The Stake API failed, so the sheet was used: ${readableError(sync.apiError)}` : null;
+  const paid = entries.reduce((sum, e) => sum + (e.prize ?? 0), 0);
+  const payingPlaces = entries.filter((e) => e.prize).length;
 
   return (
     <>
@@ -57,13 +85,6 @@ export default async function AdminLeaderboard({ searchParams }: PageProps<'/adm
           <FormGrid>
             <Field name="label" label="Label" value={board?.label ?? LEADERBOARD_SITE_LABEL[period]} required />
             <Field name="subtitle" label="Subtitle" value={board?.subtitle} placeholder="Monthly race · prizes paid on the 1st" />
-            <Field
-              name="prizeLadder"
-              label="Prizes by place ($)"
-              value={board ? board.prizeLadder : DEFAULT_PRIZE_LADDER.join(',')}
-              placeholder="600,250,170,120,90"
-              hint={`1st, 2nd, 3rd… separated by commas. The prize pool is their total${board?.prizePool ? ` — now ${usd(board.prizePool)}` : ''}.`}
-            />
             <DateTimeField
               name="startsAt"
               label="Starts (German time)"
@@ -86,56 +107,84 @@ export default async function AdminLeaderboard({ searchParams }: PageProps<'/adm
             <Field name="nextTarget" label="Next community target ($)" value={board?.nextTarget ?? 0} type="number" required />
             <Field name="nextReward" label="Next reward" value={board?.nextReward} placeholder="Unlocks a $1,000 bonus prize tier" />
           </FormGrid>
+          <div className="field">
+            <p className="field__label">Payouts</p>
+            <PayoutTable name="prizeLadder" initial={board ? parsePrizeLadder(board.prizeLadder) : DEFAULT_PRIZE_LADDER} />
+          </div>
         </AdminForm>
       </Panel>
 
-      <Panel title={editing ? `Edit rank #${editing.rank}` : 'Add a player'} action={editing ? <Link className="link-arrow" href={base} scroll={false}>Cancel</Link> : null}>
-        <AdminForm
-          action={saveLeaderboardEntry}
-          submitLabel={editing ? 'Save row' : 'Add row'}
-          doneHref={editing ? base : undefined}
-          resetOnSuccess={!editing}
-          key={editing?.id ?? `new-${period}`}
-        >
-          {editing ? <input type="hidden" name="id" value={editing.id} /> : null}
-          <input type="hidden" name="period" value={period} />
+      <Panel title="Manual wager">
+        <p className="adm-note">
+          Wager the feed missed. It is added on top of what Stake reports at every sync, counts for this race only, and drops off
+          when the race ends. Use a negative amount to take wager off.
+        </p>
+        <AdminForm action={saveWagerAdjustment} submitLabel="Add wager" resetOnSuccess key={`adj-${period}`}>
+          <input type="hidden" name="site" value={period} />
           <FormGrid>
-            <Field name="rank" label="Rank" value={editing?.rank ?? entries.length + 1} type="number" required />
-            <Field name="username" label="Display handle" value={editing?.username} required placeholder="vi***ro" />
-            <Field name="wagered" label="Wagered ($)" value={editing?.wagered} type="number" required />
-            <Field name="prize" label="Prize ($)" value={editing?.prize} type="number" hint="Leave empty for no prize." />
-            <Field name="movement" label="Movement" value={editing?.movement} type="number" hint="2 = up two places, -1 = down one, empty = new entry." />
+            <Field name="username" label="Stake username" required placeholder="Full username, e.g. Fatguysforever" />
+            <Field name="amount" label="Wager ($)" required placeholder="29,071" />
+            <Field name="note" label="Note" placeholder="Why it was added" />
           </FormGrid>
         </AdminForm>
-      </Panel>
-
-      <Panel title={`${entries.length} players`}>
-        {entries.length ? (
+        {adjustments.length ? (
           <div className="table-scroll">
             <table className="adm-table">
               <thead>
                 <tr>
-                  <th>Rank</th>
                   <th>Player</th>
-                  <th>Wagered</th>
-                  <th>Prize</th>
-                  <th>Move</th>
+                  <th>Wager</th>
+                  <th>Note</th>
+                  <th>Added</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {entries.map((e) => (
-                  <tr key={e.id} className={e.id === editId ? 'is-editing' : ''}>
-                    <td className="tabular">#{e.rank}</td>
-                    <td>{e.username}</td>
-                    <td className="tabular">{usd(e.wagered)}</td>
-                    <td className="tabular">{e.prize ? usd(e.prize) : '—'}</td>
-                    <td className="tabular">{e.movement === null ? 'new' : e.movement}</td>
+                {adjustments.map((a) => (
+                  <tr key={a.id}>
+                    <td>{a.username}</td>
+                    <td className="tabular">{usd(a.amount)}</td>
+                    <td>{a.note || '—'}</td>
+                    <td>{crewDateTimeLabel(a.createdAt)}</td>
                     <td className="adm-table__actions">
-                      <Link className="btn btn--ghost btn--sm" href={`${base}&edit=${e.id}`} scroll={false}>
-                        Edit
-                      </Link>
-                      <ActionButton action={deleteLeaderboardEntry} id={e.id} label="Delete" confirm="Confirm delete" />
+                      <ActionButton action={deleteWagerAdjustment} id={a.id} label="Remove" confirm="Confirm remove" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </Panel>
+
+      <Panel title={`Standings · ${entries.length} players`}>
+        <p className="adm-note">
+          Pulled from Stake every five minutes, so rows can't be edited here — add or take off wager with Manual wager above.
+          {paid ? ` ${usd(paid)} pays out across the top ${payingPlaces}.` : ''}
+        </p>
+        {entries.length ? (
+          <div className="table-scroll">
+            <table className="adm-table adm-standings">
+              <thead>
+                <tr>
+                  <th>Place</th>
+                  <th>Player</th>
+                  <th className="num">Wagered</th>
+                  <th className="num">Payout</th>
+                  <th className="num">Move</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((e) => (
+                  <tr key={e.id} className={e.prize ? 'is-paid' : ''}>
+                    <td>
+                      <span className={`adm-place ${e.rank <= 3 ? `adm-place--${e.rank}` : ''}`}>{placeLabel(e.rank)}</span>
+                    </td>
+                    <td className="adm-standings__player">{e.username}</td>
+                    <td className="num tabular">{usd(e.wagered)}</td>
+                    <td className="num tabular">{e.prize ? <b className="adm-standings__prize">{usd(e.prize)}</b> : <span className="muted">—</span>}</td>
+                    <td className="num">
+                      <Movement value={e.movement} />
                     </td>
                   </tr>
                 ))}

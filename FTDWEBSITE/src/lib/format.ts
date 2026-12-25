@@ -51,7 +51,12 @@ export function relativeTime(date: Date | string | number) {
   return past ? `${out} ago` : `in ${out}`;
 }
 
-export const ordinal = (n: number) => ({ 1: 'st', 2: 'nd', 3: 'rd' }[n] ?? 'th');
+/** The suffix for a place: 1 -> 'st', 12 -> 'th', 22 -> 'nd'. */
+export const ordinal = (n: number) =>
+  n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+
+/** 1 -> '1st', 12 -> '12th'. */
+export const placeLabel = (n: number) => `${n}${ordinal(n)}`;
 
 /** Stable date/time helpers — always rendered with an explicit locale + zone
  *  on the server, and re-rendered in the visitor's zone on the client. */
