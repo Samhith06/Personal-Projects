@@ -37,7 +37,7 @@ export default async function RaffleAdmin({ params, searchParams }: { params: Pr
   for (const t of tickets) if (t.referralTickets) referralGiven.set(t.userId, t.referralTickets);
   const back = `/admin/raffles/${raffle.id}`;
   const sum = (k: 'wagerTickets' | 'referralTickets' | 'streamTickets' | 'manualTickets') => tickets.reduce((s, t) => s + t[k], 0);
-  const publicPath = raffle.slug === 'christmas' ? '/christmas' : raffle.slug ? `/raffles/${raffle.slug}` : null;
+  const publicPath = raffle.slug && raffle.slug !== 'christmas' ? `/raffles/${raffle.slug}` : null;
   const next = NEXT[raffle.status];
   const total = tickets.reduce((s, t) => s + t.tickets, 0);
 

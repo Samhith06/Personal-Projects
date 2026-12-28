@@ -7,7 +7,7 @@ import { loadRaffleView, RaffleDetails, RaffleHero } from '@/components/raffle/R
 export const metadata: Metadata = { title: 'Raffle' };
 export const dynamic = 'force-dynamic';
 
-/** One raffle by its page address (or id). The Christmas raffle lives at /christmas. */
+/** One raffle by its page address (or id). The Christmas raffle is off the public site. */
 export default async function RafflePage({
   params,
   searchParams,
@@ -18,7 +18,7 @@ export default async function RafflePage({
   const { slug } = await params;
   const raffle = /^[0-9a-f-]{36}$/i.test(slug) ? await getRaffle(slug) : await getRaffleBySlug(slug);
   if (!raffle || raffle.status === 'draft') notFound();
-  if (raffle.slug === 'christmas') redirect('/christmas');
+  if (raffle.slug === 'christmas') redirect('/');
   const [user, notice] = await Promise.all([getCurrentUser(), searchParams]);
   const data = await loadRaffleView(raffle, user?.id ?? null);
   const path = `/raffles/${raffle.slug ?? raffle.id}`;

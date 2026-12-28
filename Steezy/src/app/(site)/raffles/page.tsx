@@ -8,7 +8,10 @@ import { loadRaffleView, RaffleDetails, RaffleHero } from '@/components/raffle/R
 export const metadata: Metadata = { title: 'Raffles' };
 
 export default async function RafflesPage({ searchParams }: { searchParams: Promise<{ referral?: string; referralError?: string }> }) {
-  const [open, user, past, notice] = await Promise.all([openRaffles(), getCurrentUser(), pastRaffles(), searchParams]);
+  const [allOpen, user, allPast, notice] = await Promise.all([openRaffles(), getCurrentUser(), pastRaffles(), searchParams]);
+  // The Christmas raffle is off the public site; staff still see it in Admin > Raffles.
+  const open = allOpen.filter((r) => r.slug !== 'christmas');
+  const past = allPast.filter((r) => r.slug !== 'christmas');
   const pastWinners = await Promise.all(past.map((r) => getRaffleWinners(r.id)));
   const views = await Promise.all(open.map((r) => loadRaffleView(r, user?.id ?? null)));
   const perTicket = open.length && open.every((r) => r.usdPerTicket === open[0].usdPerTicket) ? formatUsd(open[0].usdPerTicket) : '$1,000';
@@ -25,29 +28,12 @@ export default async function RafflesPage({ searchParams }: { searchParams: Prom
       </div>
 
       {views.length ? (
-        views.map((v) => {
-          const festive = v.raffle.slug === 'christmas';
-          return (
-            <section key={v.raffle.id} className="stack" style={{ gap: 24 }}>
-              <RaffleHero
-                data={v}
-                festive={festive}
-                title={
-                  festive ? (
-                    <>
-                      <span className="kicker">Christmas giveaway</span>
-                      <h2 className="xmas-title">{v.raffle.name}</h2>
-                      <Link href="/christmas" style={{ fontSize: 14 }}>
-                        Open the Christmas page →
-                      </Link>
-                    </>
-                  ) : undefined
-                }
-              />
-              <RaffleDetails data={v} path="/raffles" notice={notice} />
-            </section>
-          );
-        })
+        views.map((v) => (
+          <section key={v.raffle.id} className="stack" style={{ gap: 24 }}>
+            <RaffleHero data={v} />
+            <RaffleDetails data={v} path="/raffles" notice={notice} />
+          </section>
+        ))
       ) : (
         <div className="card">
           <p className="meta">No raffle running right now.</p>

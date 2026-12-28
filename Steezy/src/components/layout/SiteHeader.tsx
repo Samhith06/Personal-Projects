@@ -9,8 +9,6 @@ const NAV = [
   { href: '/leaderboard', label: 'Leaderboard' },
   { href: '/milestones', label: 'Milestones' },
   { href: '/giveaways', label: 'Giveaways' },
-  // The raffle slot is the Christmas raffle page (with its animated background); it says "opens soon" until the raffle opens.
-  { href: '/christmas', label: 'Christmas raffle', christmas: true },
   { href: '/hall-of-fame', label: 'Hall of Fame' },
 ];
 
@@ -23,13 +21,11 @@ export function SiteHeader({
   live,
   huntOn,
   tournamentOn,
-  christmasOn = false,
 }: {
   user: User | null;
   live: boolean;
   huntOn: boolean;
   tournamentOn: 'signup' | 'live' | null;
-  christmasOn?: boolean;
 }) {
   const name = user ? displayName(user) : null;
   return (
@@ -40,18 +36,11 @@ export function SiteHeader({
           SteezySpins
         </Link>
         <nav className="site-nav" aria-label="Main">
-          {NAV.map((item) =>
-            'christmas' in item && christmasOn ? (
-              <Link key={item.href} href={item.href} className="nav-live nav-xmas">
-                <span className="dot dot--xmas" aria-hidden="true" />
-                {item.label}
-              </Link>
-            ) : (
-              <Link key={item.href} href={item.href}>
-                {item.label}
-              </Link>
-            ),
-          )}
+          {NAV.map((item) => (
+            <Link key={item.href} href={item.href}>
+              {item.label}
+            </Link>
+          ))}
           {huntOn ? (
             <Link href="/hunt" className="nav-live">
               <span className="dot dot--live" aria-hidden="true" />
