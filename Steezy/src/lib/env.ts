@@ -34,6 +34,8 @@ export const env = {
   telegramBotToken: str(process.env.TELEGRAM_BOT_TOKEN),
   /** Bot username without the @, used by the login widget. */
   telegramBotUsername: str(process.env.TELEGRAM_BOT_USERNAME)?.replace(/^@/, ''),
+  /** Group or channel that gets the Hall of Fame club posts, e.g. -1001234567890. Unset = no posts. */
+  telegramWinsChatId: str(process.env.TELEGRAM_WINS_CHAT_ID),
 
   kickClientId: str(process.env.KICK_CLIENT_ID),
   kickClientSecret: str(process.env.KICK_CLIENT_SECRET),

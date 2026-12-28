@@ -2,7 +2,7 @@
  * Runs once when the server boots (pattern from FTDWEBSITE).
  *
  * Keeps Roobet and Packdraw wagers in step — pull now, then every ROOBET_SYNC_INTERVAL_MS —
- * posts leaderboard climbs and daily standings to Discord, freezes live leaderboards whose window has ended, closes ended raffles,
+ * posts leaderboard climbs and daily standings to Discord and new Hall of Fame club wins to Telegram, freezes live leaderboards whose window has ended, closes ended raffles,
  * auto-draws giveaways whose timer ran out, and refreshes the slot catalog from bonushunt.gg's new-slots feed every six hours.
  * This needs a server that stays up; on serverless hosting, run
  * `npm run roobet:sync` from a scheduler instead. The Kick chat worker, badge
@@ -15,6 +15,7 @@ export async function register() {
     const { roobetConfigFromEnv, syncLiveBoardWindows, syncRoobetRecent } = await import('@/server/roobet/sync');
     const { freezeEndedLeaderboards } = await import('@/server/services/leaderboards');
     const { announceLeaderboardChanges, postDailyStandings } = await import('@/server/services/leaderboard-announce');
+    const { announceClubWins } = await import('@/server/services/club-announce');
     const { closeStaleSessions } = await import('@/server/kick/sessions');
     const { autoApprovePendingRoobet } = await import('@/server/services/admin');
     const { closeEndedRaffles } = await import('@/server/services/raffles');
@@ -47,6 +48,11 @@ export async function register() {
             return false;
           });
           if (daily) console.log('[leaderboard] posted daily standings to Discord');
+          const clubWins = await announceClubWins().catch((error) => {
+            console.warn('[clubs] Telegram post failed', error);
+            return 0;
+          });
+          if (clubWins) console.log(`[clubs] posted ${clubWins} club win(s) to Telegram`);
           const autoApproved = await autoApprovePendingRoobet().catch((error) => {
             console.warn('[roobet] auto-approve failed', error);
             return 0;

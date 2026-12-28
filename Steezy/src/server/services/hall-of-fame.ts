@@ -141,6 +141,25 @@ export async function clubWins(min: number, max: number | null, limit = 30): Pro
   return (rows.rows as HitDbRow[]).map((r) => ({ ...toHit(r, art), day: r.day! }));
 }
 
+export type RecentHit = HitRow & { roobetUid: string; day: string };
+
+/** Every hit of `min` or more since `sinceDay` (UTC, inclusive), oldest day first. For the Telegram club posts. */
+export async function recentClubHits(min: number, sinceDay: string): Promise<RecentHit[]> {
+  const m = sql`(d.highest_multiplier->>'multiplier')::float8`;
+  const found = await db.execute(sql`
+    select
+      d.roobet_uid, d.username, d.day::text as day, d.highest_multiplier as hit,
+      u.id as user_id, u.kick_username, u.discord_username, u.discord_global_name,
+      u.telegram_username, u.telegram_name, u.telegram_id, u.name_on_leaderboards, u.wager_public
+    from ${roobetDailyWager} d
+    left join ${roobetLinks} l on l.roobet_uid = d.roobet_uid and l.status = 'approved'
+    left join ${users} u on u.id = l.user_id
+    where ${m} >= ${min} and d.day >= ${sinceDay} and (u.blocked_from_rewards is not true)
+    order by d.day, ${m}
+  `);
+  return (found.rows as (HitDbRow & { roobet_uid: string })[]).map((r) => ({ ...toHit(r, new Map()), roobetUid: r.roobet_uid, day: r.day! }));
+}
+
 export type RecordRow = { label: string; person: PublicPerson; value: string };
 
 /** One leader per record, among members who show their name. */
