@@ -33,7 +33,7 @@ export default async function HallOfFamePage() {
         <span className="kicker">Hall of Fame</span>
         <h1 className="hof-title">The ones chat remembers.</h1>
         <p className="meta" style={{ fontSize: 15, maxWidth: '56ch' }}>
-          Monthly champions, mega wins and the 2,000×, 1,000× and 500× clubs under code STZY, and the community&apos;s records.
+          Monthly champions, mega wins and the 2,000×, 1,000×, 500× and 100× clubs under code STZY, and the community&apos;s records.
         </p>
       </div>
 

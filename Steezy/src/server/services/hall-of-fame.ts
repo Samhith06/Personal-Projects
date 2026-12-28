@@ -1,6 +1,6 @@
 /**
  * Hall of Fame: monthly champions, the win clubs (mega wins of 10,000x+, then
- * the 2000x, 1000x and 500x clubs, added automatically as wagers sync), and
+ * the 2000x, 1000x, 500x and 100x clubs, added automatically as wagers sync), and
  * community records. Members only appear by name if they left "show my name"
  * on; Roobet players who never linked an account are masked.
  */
@@ -117,6 +117,7 @@ export const CLUBS = [
   { key: '2000', title: 'The 2,000× club', min: 2000, max: 10000 },
   { key: '1000', title: 'The 1,000× club', min: 1000, max: 2000 },
   { key: '500', title: 'The 500× club', min: 500, max: 1000 },
+  { key: '100', title: 'The 100× club', min: 100, max: 500 },
 ] as const;
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Hall of Fame club posts for the Telegram group.
  *
- * After each Roobet sync we look for hits that reached a win club (500× and
+ * After each Roobet sync we look for hits that reached a win club (100× and
  * up) and post each one once. What has been posted is kept in `sync_state`
  * under `club-announce`, as the club floor reached per player and day: Roobet
  * reports one best multiplier per player per day, so a bigger hit later the
