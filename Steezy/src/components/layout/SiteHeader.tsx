@@ -7,6 +7,8 @@ import { LoginButton } from '@/components/LoginButton';
 
 const NAV = [
   { href: '/leaderboard', label: 'Leaderboard' },
+  // Hidden while no event is on.
+  { href: '/events', label: 'Monthly Events' },
   { href: '/milestones', label: 'Milestones' },
   { href: '/giveaways', label: 'Giveaways' },
   { href: '/hall-of-fame', label: 'Hall of Fame' },
@@ -14,18 +16,20 @@ const NAV = [
 
 /**
  * `huntOn`: a bonus hunt is running. `tournamentOn`: a tournament is taking
- * sign-ups or live. Each only appears in the nav while it's on.
+ * sign-ups or live. `eventsOn`: a monthly event is switched on. Each only appears in the nav while it's on.
  */
 export function SiteHeader({
   user,
   live,
   huntOn,
   tournamentOn,
+  eventsOn,
 }: {
   user: User | null;
   live: boolean;
   huntOn: boolean;
   tournamentOn: 'signup' | 'live' | null;
+  eventsOn: boolean;
 }) {
   const name = user ? displayName(user) : null;
   return (
@@ -36,7 +40,7 @@ export function SiteHeader({
           SteezySpins
         </Link>
         <nav className="site-nav" aria-label="Main">
-          {NAV.map((item) => (
+          {NAV.filter((item) => eventsOn || item.href !== '/events').map((item) => (
             <Link key={item.href} href={item.href}>
               {item.label}
             </Link>

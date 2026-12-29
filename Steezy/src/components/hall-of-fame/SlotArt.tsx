@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { formatBet, formatUsd } from '@/lib/format';
+import { SlotThumbImage } from './SlotThumbImage';
 
 /** A stable hue per slot, so the fallback art for one game always looks the same. */
 function hueFor(name: string) {
@@ -21,13 +22,12 @@ const multi = (m: number) => `${m.toLocaleString('en-US', { maximumFractionDigit
 
 /** Slot artwork, or a coloured tile with the slot's initials when there's no picture. */
 export function SlotThumb({ name, image, size = 36 }: { name: string; image: string | null; size?: number }) {
-  return image ? (
-    <img className="slot-thumb" src={image} alt="" width={size} height={size} loading="lazy" />
-  ) : (
+  const tile = (
     <span className="slot-thumb slot-thumb--ph" style={{ width: size, height: size, ['--hue' as string]: hueFor(name) } as CSSProperties}>
       {initials(name)}
     </span>
   );
+  return image ? <SlotThumbImage src={image} size={size} fallback={tile} /> : tile;
 }
 
 export type WinCardProps = {

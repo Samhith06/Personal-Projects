@@ -8,6 +8,7 @@ import { getCurrentUser, needsAgeConfirmation } from '@/server/auth/session';
 import { openSession } from '@/server/kick/sessions';
 import { liveHunt } from '@/server/services/hunts';
 import { liveTourney } from '@/server/services/tourney';
+import { eventsOn } from '@/server/services/monthly-events';
 import { currentLeaderboard } from '@/server/services/leaderboards';
 import { boostEnd, boostState, currentBoost } from '@/server/services/wager-boosts';
 import { displayName } from '@/lib/identity';
@@ -20,12 +21,13 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   });
   // Members confirm after every sign-in; visitors once per browser.
   const showAgeGate = user ? await needsAgeConfirmation(user) : !(await cookies()).has(AGE_COOKIE);
-  const [session, hunt, tournament, boost, board] = await Promise.all([
+  const [session, hunt, tournament, boost, board, monthlyEvents] = await Promise.all([
     openSession().catch(() => null),
     liveHunt().catch(() => null),
     liveTourney().catch(() => null),
     currentBoost().catch(() => null),
     currentLeaderboard().catch(() => null),
+    eventsOn().catch(() => false),
   ]);
   const tournamentOn = tournament ? (tournament.status === 'running' ? 'live' : 'signup') : null;
 
@@ -45,7 +47,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           serverNow={now.toISOString()}
         />
       ) : null}
-      <SiteHeader user={user} live={Boolean(session)} huntOn={Boolean(hunt)} tournamentOn={tournamentOn} />
+      <SiteHeader user={user} live={Boolean(session)} huntOn={Boolean(hunt)} tournamentOn={tournamentOn} eventsOn={monthlyEvents} />
       <main id="main">{children}</main>
       <SiteFooter />
       {showAgeGate ? <AgeGate name={user ? displayName(user) : null} /> : null}

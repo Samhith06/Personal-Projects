@@ -13,7 +13,7 @@ function parts(ms: number) {
  * Ticking "race ends in" tiles plus "Day X of Y" with a progress bar.
  * Server-rendered with the server's time, then ticks every second in the browser.
  */
-export function RaceCountdown({ startsAt, endsAt, serverNow }: { startsAt: string; endsAt: string; serverNow: string }) {
+export function RaceCountdown({ startsAt, endsAt, serverNow, label = 'Race' }: { startsAt: string; endsAt: string; serverNow: string; label?: string }) {
   const [now, setNow] = useState(() => new Date(serverNow).getTime());
   useEffect(() => {
     setNow(Date.now());
@@ -32,7 +32,7 @@ export function RaceCountdown({ startsAt, endsAt, serverNow }: { startsAt: strin
   return (
     <div className="race-timer">
       <div className="race-timer__head">
-        <span>{ended ? 'Race ended' : 'Race ends in'}</span>
+        <span>{ended ? `${label} ended` : `${label} ends in`}</span>
         <span>
           Day {day} of {totalDays}
         </span>
@@ -45,10 +45,10 @@ export function RaceCountdown({ startsAt, endsAt, serverNow }: { startsAt: strin
             ['min', p.min],
             ['sec', p.sec],
           ] as const
-        ).map(([label, v]) => (
-          <div key={label} className="race-timer__tile">
+        ).map(([unit, v]) => (
+          <div key={unit} className="race-timer__tile">
             <b className="num">{String(v).padStart(2, '0')}</b>
-            <span>{label}</span>
+            <span>{unit}</span>
           </div>
         ))}
       </div>

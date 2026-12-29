@@ -2354,3 +2354,82 @@
 .hero__content > .boost-banner {
   max-width: 760px;
 }
+
+/* Monthly Events (/events): the race podium with slot pictures, one card per event. */
+.events-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  align-items: center;
+  gap: 32px;
+}
+
+.events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 860px) {
+  .events-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+.event-card {
+  padding: 32px 28px;
+  align-content: space-between;
+}
+
+.event-card__title {
+  font-size: 26px;
+}
+
+.event-card__prize {
+  margin: 0;
+  font-size: clamp(56px, 6vw, 84px);
+}
+
+.stage--event .slot-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 50%;
+  font-size: inherit;
+}
+
+.stage__value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--c);
+}
+
+.stage__place--1 .stage__value {
+  font-size: 26px;
+}
+
+.stage__slot {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .event-card {
+    padding: 24px 18px;
+  }
+
+  .stage__value {
+    font-size: 15px;
+  }
+
+  .stage__place--1 .stage__value {
+    font-size: 18px;
+  }
+
+  .stage__slot {
+    font-size: 12px;
+  }
+}

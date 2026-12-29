@@ -6,6 +6,9 @@ export const formatUsd = (value: number) => usd.format(value);
 export const formatBet = (value: number) =>
   value < 100 ? value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }) : usd.format(value);
 
+/** A slot multiplier with thousands separators: "2,103.51×". */
+export const formatMulti = (m: number) => `${m.toLocaleString('en-US', { maximumFractionDigits: 2 })}×`;
+
 export function formatMinutes(total: number) {
   const h = Math.floor(total / 60);
   const m = total % 60;

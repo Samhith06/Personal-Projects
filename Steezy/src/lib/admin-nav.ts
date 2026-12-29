@@ -18,6 +18,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { href: '/admin/approvals', label: 'Roobet approvals', group: 'work', count: 'approvals' },
   { href: '/admin/payouts', label: 'Payouts', group: 'work', count: 'payouts' },
   { href: '/admin/leaderboards', label: 'Leaderboards', group: 'work' },
+  { href: '/admin/events', label: 'Monthly events', group: 'work' },
   { href: '/admin/milestones', label: 'Milestones', group: 'work' },
   { href: '/admin/raffles', label: 'Raffles', group: 'work' },
   { href: '/admin/giveaways', label: 'Giveaways', group: 'work' },
